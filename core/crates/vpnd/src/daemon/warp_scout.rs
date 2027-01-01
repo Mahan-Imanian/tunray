@@ -166,7 +166,8 @@ impl Daemon {
         let _one = self.learning.lock().await;
         let moves = self.net_moves.load(SeqCst);
         let salt = self.net_salt.clone();
-        let id = tokio::task::spawn_blocking(move || vpn_core::netenv::network_id(salt.as_bytes())).await.ok().flatten();
+        let (id, resolvers) = tokio::task::spawn_blocking(move || (vpn_core::netenv::network_id(salt.as_bytes()), vpn_core::netenv::network_resolvers())).await.unwrap_or_default();
+        self.inner.lock().await.resolvers = resolvers;
         let key = id.and_then(|id| {
             let mut m = self.scout.lock().unwrap_or_else(|e| e.into_inner());
             let (key, changed) = m.key_for(&id);

@@ -177,15 +177,15 @@ async fn register_7_bad_core_update_rolls_back() {
     let Some(bin) = xray() else { return };
     let ours = PathBuf::from(bin.file_name().unwrap());
     let tmp = std::env::temp_dir().join(format!("vpn-core-test-{}", std::process::id()));
-    std::fs::create_dir_all(tmp.join("26.11.9")).unwrap();
-    std::fs::copy(&bin, tmp.join("26.11.9").join(&ours)).unwrap();
+    std::fs::create_dir_all(tmp.join("26.12.31")).unwrap();
+    std::fs::copy(&bin, tmp.join("26.12.31").join(&ours)).unwrap();
     let store = CoreStore::new(&tmp);
     let broken = PathBuf::from(if cfg!(windows) { r"C:\Windows\System32\where.exe" } else { "/usr/bin/true" });
     store.stage("99.0.0", &broken, &sha256_file(&broken).unwrap()).unwrap();
     let r = store.activate("99.0.0", |bin| async move { vpn_core::xray::core::version_of(&bin).await.map(|_| ()) }).await;
     assert!(r.is_err(), "a broken core was activated");
-    assert_eq!(store.state().unwrap().active, "26.11.9");
-    std::fs::write(tmp.join("26.11.9").join(&ours), b"tampered").unwrap();
+    assert_eq!(store.state().unwrap().active, "26.12.31");
+    std::fs::write(tmp.join("26.12.31").join(&ours), b"tampered").unwrap();
     assert!(store.active_binary().is_err(), "a tampered core passed verification");
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -697,7 +697,7 @@ async fn socks_and_http_configs_pass_xray_validation() {
         let local = LocalInbound { socks_port: 20520, http_port: 20521, creds: Credentials::random(), system_port: None, allow_lan: false, auth: true };
         let tuning = vpn_core::xray::config::Tuning { mux: true, ..Default::default() };
         let cfg = vpn_core::xray::config::connect_config_tuned(p, &local, &vpn_core::routing::Routing::default(), &tuning).unwrap();
-        assert!(cfg["outbounds"][0].get("mux").is_none(), "{}: no mux for proxies", p.name);
+        assert!(cfg["outbounds"][0]["settings"].get("multiplex").is_none(), "{}: no mux for proxies", p.name);
         config_check(&bin, &cfg).await.unwrap_or_else(|e| panic!("{}: {e:#}", p.name));
     }
 }
@@ -732,9 +732,10 @@ async fn live_traffic_counts_a_download_and_its_counters_stay_on_loopback() {
     session.stop().await;
 }
 
-/// A running core moves to another server and other local ports while a download runs through it.
+/// A running core moves to another server while a download runs through it, and then to other local ports. Since 26.12.22
+/// Xray closes the connections of a port that goes away, so a download only survives the first.
 #[tokio::test]
-async fn a_running_core_changes_server_and_ports_without_dropping_a_download() {
+async fn a_running_core_changes_server_without_dropping_a_download() {
     use vpn_core::xray::config::Tuning;
     let Some(bin) = xray() else { return };
     let (_first, a) = local_vless_server(&bin).await;
@@ -748,17 +749,18 @@ async fn a_running_core_changes_server_and_ports_without_dropping_a_download() {
     let http = reqwest::Client::builder().proxy(reqwest::Proxy::all(session.socks_url()).unwrap()).timeout(Duration::from_secs(20)).build().unwrap();
     let download = tokio::spawn(async move { http.get(&url).send().await?.bytes().await.map(|b| b.len()) });
     tokio::time::sleep(Duration::from_millis(400)).await;
+    connect::swap(&core, &a, &b, &session.local, &Tuning::default()).await.unwrap();
+    assert_eq!(download.await.unwrap().unwrap(), 200_000, "the download broke");
 
     let free = vpn_core::xray::process::free_ports(3).unwrap();
     let local = LocalInbound { system_port: Some(free[2]), ..LocalInbound::loopback(free[0], free[1], Credentials::random()) };
     let t = std::time::Instant::now();
-    connect::swap(&core, &a, &b, &local, &Tuning::default()).await.unwrap();
+    connect::swap(&core, &b, &b, &local, &Tuning::default()).await.unwrap();
     eprintln!("server and ports changed in {} ms", t.elapsed().as_millis());
     let via = |l: &LocalInbound| format!("socks5h://{}:{}@127.0.0.1:{}", l.creds.user, l.creds.pass, l.socks_port);
     connect::verify_through(&via(&local), &probe, Duration::from_secs(3)).await.unwrap();
     connect::verify_through(&format!("http://127.0.0.1:{}", free[2]), &probe, Duration::from_secs(3)).await.unwrap();
     assert!(connect::verify_through(&session.socks_url(), &probe, Duration::from_secs(2)).await.is_err(), "the old port is still open");
-    assert_eq!(download.await.unwrap().unwrap(), 200_000, "the download broke");
     assert_eq!(*session.supervisor.pid.borrow(), pid, "the core restarted");
 
     // Rules still apply to the server the core moved to.
@@ -784,6 +786,30 @@ async fn a_running_core_changes_server_and_ports_without_dropping_a_download() {
     let cfg = core.config();
     assert_eq!(cfg["outbounds"][0], vpn_core::xray::config::proxy_outbound(&a, &Tuning::default()).unwrap());
     assert!(cfg["inbounds"].as_array().unwrap().iter().any(|i| i["port"] == free[0]));
+    session.stop().await;
+}
+
+/// The server a core moved away from stays while a download still runs through it, and goes once it's quiet.
+#[tokio::test]
+async fn an_old_server_goes_once_nothing_runs_through_it() {
+    use vpn_core::xray::config::Tuning;
+    let Some(bin) = xray() else { return };
+    let (_first, a) = local_vless_server(&bin).await;
+    let (_second, b) = local_vless_server(&bin).await;
+    let probe = format!("http://localhost:{}/", probe_server().await);
+    let session = connect::open(&bin, &a, &probe, None).await.unwrap();
+    let core = session.handle();
+    // A piece every ten seconds, so it is quiet in between.
+    let url = download_server(200_000, Duration::from_secs(10)).await.replace("{bytes}", "200000").replace("127.0.0.1", "localhost");
+    let http = reqwest::Client::builder().proxy(reqwest::Proxy::all(session.socks_url()).unwrap()).timeout(Duration::from_secs(20)).build().unwrap();
+    let download = tokio::spawn(async move { http.get(&url).send().await?.bytes().await.map(|b| b.len()) });
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    connect::swap(&core, &a, &b, &session.local, &Tuning::default()).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(!download.is_finished(), "the old server went at once");
+    core.retire("proxy", Duration::from_millis(100)).await;
+    assert!(tokio::time::timeout(Duration::from_secs(3), download).await.expect("the old server is still there").unwrap().is_err());
+    connect::verify_through(&session.socks_url(), &probe, Duration::from_secs(3)).await.unwrap();
     session.stop().await;
 }
 
@@ -826,4 +852,29 @@ async fn mkcp_servers_carry_traffic_with_their_seed_and_header() {
     let get = |id: &str| r.iter().find(|r| r.id == id).unwrap().outcome.clone();
     assert!(matches!(get(&right.id), Outcome::Ok { .. }), "{:?}", get(&right.id));
     assert!(!matches!(get(&wrong.id), Outcome::Ok { .. }), "the seed must matter: {:?}", get(&wrong.id));
+}
+
+/// A tunnel through name lookups, both ends on this computer: the "resolver" is the server itself.
+#[tokio::test]
+async fn a_server_over_dns_carries_a_request() {
+    let Some(bin) = xray() else { return };
+    let at = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let domains = json!([{ "names": ["t.example"], "types": [16], "edns0": 1232 }]);
+    let cfg = json!({
+        "log": { "loglevel": "warning" },
+        "inbounds": [{ "listen": "127.0.0.1", "port": at.port(), "protocol": "vless", "settings": { "clients": [{ "id": UUID }], "decryption": "none" },
+            "streamSettings": { "network": "kcp", "security": "none", "finalmask": { "udp": [{ "type": "xdns", "settings": { "domains": domains } }] } } }],
+        "outbounds": [{ "protocol": "freedom", "settings": { "finalRules": [{ "action": "allow", "ip": ["127.0.0.0/8", "::1/128"] }] } }]
+    });
+    let _server = spawn(&bin, &cfg).await.unwrap();
+    let mut p = parse_link(&format!("vless://{UUID}@127.0.0.1:{}?type=kcp#dns", at.port())).unwrap();
+    // A second resolver that never answers, as on a filtered network.
+    let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let addrs = json!([silent.local_addr().unwrap().to_string(), at.to_string()]);
+    p.extra.insert("fm".into(), json!({ "udp": [{ "type": "xdns", "settings": { "domains": domains, "resolvers": [{ "addrs": addrs }] } }] }).to_string());
+    assert!(vpn_core::dns_route::server::is(&p));
+    let t = std::time::Instant::now();
+    let session = connect::open(&bin, &p, &format!("http://localhost:{}/", probe_server().await), None).await.unwrap();
+    println!("connected over DNS in {} ms, first answer after {} ms", t.elapsed().as_millis(), session.verified_ms);
+    session.stop().await;
 }

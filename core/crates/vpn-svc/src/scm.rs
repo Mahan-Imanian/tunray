@@ -65,7 +65,11 @@ pub fn query() -> SvcState {
 pub fn start() -> Result<()> {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT).context("opening the service manager")?;
     let svc = manager.open_service(SERVICE_NAME, ServiceAccess::START).context("opening the TunRay service")?;
-    svc.start::<&str>(&[]).context("starting the TunRay service")
+    match svc.start::<&str>(&[]) {
+        // ERROR_SERVICE_ALREADY_RUNNING: Windows had restarted it after a crash.
+        Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(1056) => Ok(()),
+        r => r.context("starting the TunRay service"),
+    }
 }
 
 /// Whether Windows starts the service at boot. Only the service sets this, as SYSTEM: on while a session has changed

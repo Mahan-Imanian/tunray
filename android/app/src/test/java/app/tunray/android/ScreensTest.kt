@@ -344,12 +344,12 @@ class ScreensTest(private val name: String, private val size: String, private va
 
     @Test fun settings() {
         model.open(Tab.Settings)
-        shot("settings") { SettingsContent(model, JsonObject(mapOf("retest_minutes" to JsonPrimitive(15))), OwnSettings(onBoot = true), "26.11.9") }
+        shot("settings") { SettingsContent(model, JsonObject(mapOf("retest_minutes" to JsonPrimitive(15))), OwnSettings(onBoot = true), "26.12.31") }
     }
 
     @Test fun support() {
         model.open(Tab.Settings)
-        compose.setContent { TunRayTheme(dark) { Frame(model) { wide -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.oneColumn(wide, model.tab.name)) { SettingsContent(model, JsonObject(emptyMap()), OwnSettings(), "26.11.9") } } } }
+        compose.setContent { TunRayTheme(dark) { Frame(model) { wide -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.oneColumn(wide, model.tab.name)) { SettingsContent(model, JsonObject(emptyMap()), OwnSettings(), "26.12.31") } } } }
         compose.onNodeWithContentDescription(t("Buy me a coffee")).performScrollTo()
         // The bar at the bottom lies over the page, so it has to go all the way, from above the bar.
         repeat(3) { compose.onRoot().performTouchInput { swipeUp(height * .7f, height * .2f) } }
@@ -533,7 +533,7 @@ class ScreensTest(private val name: String, private val size: String, private va
                 server("6", "WARP", "WARP", 96, "WireGuard", "", "").copy(warp = kotlinx.serialization.json.JsonObject(emptyMap()), near = "IR"), server("7", "Home", "", 2400, "VMess", "", "gRPC"), server("8", "Sweden 04", "Alpha", null), server("9", "🇮🇷 Tehran 2", "Alpha", 61),
             ),
             subs = listOf(Sub("s", "Alpha", updatedAt = System.currentTimeMillis() - 2 * 3_600_000, count = 5, info = SubInfo(2_000_000_000, 38_000_000_000, 100_000_000_000, System.currentTimeMillis() / 1000 + 12 * 86_400 + 60))),
-            core = Core("26.11.9"),
+            core = Core("26.12.31"),
         )
 
         private val presets = listOf(

@@ -14,7 +14,7 @@ use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use vpn_core::doh::{doh, unique};
+use vpn_core::doh::{CORRECTED_IN, corrected, doh, unique};
 use vpn_core::model::{Profile, Protocol};
 
 const KEEP: Duration = Duration::from_secs(30 * 60);
@@ -94,7 +94,8 @@ pub async fn lookup(host: &str, timeout: Duration) -> Result<Vec<IpAddr>, String
         let h = host.to_string();
         let r = tokio::time::timeout(timeout, tokio::task::spawn_blocking(move || std::net::ToSocketAddrs::to_socket_addrs(&(h.as_str(), 0)))).await;
         match r {
-            Ok(Ok(Ok(a))) => unique(a.map(|a| a.ip())),
+            // A filter may have made the answer up. That check has a time limit of its own.
+            Ok(Ok(Ok(a))) => corrected(host, unique(a.map(|a| a.ip())), CORRECTED_IN).await,
             Ok(Ok(Err(e))) => return Err(e.to_string()),
             Ok(Err(e)) => return Err(e.to_string()),
             Err(_) => return Err(format!("no answer in {} s", timeout.as_secs())),

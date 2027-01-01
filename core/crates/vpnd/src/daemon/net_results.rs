@@ -89,7 +89,17 @@ impl NetResults {
 
     /// Forgets the ways in found on every network, after the split settings changed.
     pub fn forget_splits(&mut self) {
-        self.saved.values_mut().flat_map(|k| k.results.values_mut()).for_each(|r| r.split = None);
+        self.saved.values_mut().flat_map(|k| k.results.values_mut()).for_each(|r| r.split = r.split.filter(|s| *s == vpn_core::antifilter::Step::Entry));
+    }
+}
+
+impl NetResults {
+    /// Forgets which networks needed the entry server of these servers, after it changed, and what they measured.
+    pub fn forget_entries(&mut self, ids: &std::collections::HashSet<String>) {
+        for (_, r) in self.saved.values_mut().flat_map(|k| k.results.iter_mut()).filter(|(id, _)| ids.contains(*id)) {
+            (r.ping, r.real, r.speed) = (None, None, None);
+            r.split.take_if(|s| *s == vpn_core::antifilter::Step::Entry);
+        }
     }
 }
 
@@ -113,6 +123,7 @@ impl Daemon {
             }
             let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
             nr.keep_only(&ids, &mut inner.results);
+            inner.udp = Default::default();
             self.persist_in(&inner, &[RESULTS]);
             // Still locked, so an older copy can't be written over a newer one.
             self.save_net_results(&nr);

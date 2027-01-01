@@ -224,6 +224,8 @@ pub enum Step {
     Ff,
     /// A decoy hello for an allowed site first, through the loopback relay.
     Decoy,
+    /// Through the entry server the user gave it. Last, and never part of the ladder: only the engine knows the entry.
+    Entry,
 }
 
 impl Step {
@@ -252,6 +254,7 @@ impl Step {
             Step::Split => "split",
             Step::Ff => "ff",
             Step::Decoy => "decoy",
+            Step::Entry => "entry",
         }
     }
 
@@ -265,6 +268,7 @@ impl Step {
             }
             Step::Ff => with_shaping(p, &Shaping { ff: true, ..Default::default() }),
             Step::Decoy => crate::decoy::mark(p),
+            Step::Entry => p.clone(),
         }
     }
 }

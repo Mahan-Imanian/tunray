@@ -320,6 +320,68 @@ pub fn adapters() -> anyhow::Result<Vec<Adapter>> {
     Ok(out)
 }
 
+/// The resolvers the network gave the real adapter, as numbers. Empty when they can't be read.
+#[cfg(windows)]
+pub fn network_resolvers() -> Vec<std::net::IpAddr> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GAA_FLAG_INCLUDE_GATEWAYS, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR_IN, SOCKADDR_IN6};
+    let real = |a: &Adapter| {
+        let text = format!("{} {}", a.name, a.description).to_lowercase();
+        a.up && !is_tunnel(a) && !is_own(&a.name) && !VIRTUAL_OK.iter().any(|w| text.contains(w))
+    };
+    let real: Vec<u64> = adapters().unwrap_or_default().iter().filter(|a| real(a)).map(|a| a.luid).collect();
+    let mut len: u32 = 32 * 1024;
+    let mut buf: Vec<u64> = Vec::new();
+    for _ in 0..4 {
+        buf = vec![0u64; (len as usize).div_ceil(8)];
+        // SAFETY: the buffer holds `len` bytes, 8-aligned as the list needs.
+        match unsafe { GetAdaptersAddresses(AF_UNSPEC as u32, GAA_FLAG_INCLUDE_GATEWAYS, std::ptr::null(), buf.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES_LH, &mut len) } {
+            0 => break,
+            111 => continue,
+            _ => return Vec::new(),
+        }
+    }
+    let mut out = Vec::new();
+    let mut cur = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
+    while !cur.is_null() {
+        // SAFETY: walking the list Windows filled in.
+        let a = unsafe { &*cur };
+        cur = a.Next;
+        // One without a router doesn't lead to the internet.
+        if a.FirstGatewayAddress.is_null() || !real.contains(&unsafe { a.Luid.Value }) {
+            continue;
+        }
+        let mut d = a.FirstDnsServerAddress;
+        while !d.is_null() {
+            // SAFETY: the resolver entries of this adapter, in the same buffer.
+            let da = unsafe { &*d };
+            d = da.Next;
+            let sa = da.Address.lpSockaddr;
+            if sa.is_null() {
+                continue;
+            }
+            match unsafe { (*sa).sa_family } {
+                AF_INET => out.push(Ipv4Addr::from(u32::from_be(unsafe { (*(sa as *const SOCKADDR_IN)).sin_addr.S_un.S_addr })).into()),
+                AF_INET6 => {
+                    let ip = Ipv6Addr::from(unsafe { (*(sa as *const SOCKADDR_IN6)).sin6_addr.u.Byte });
+                    // Windows lists these unused site-local ones when a network gives no IPv6 resolver.
+                    if ip.segments()[0] & 0xffc0 != 0xfec0 && ip.segments()[0] & 0xffc0 != 0xfe80 {
+                        out.push(ip.into());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Not read here yet: a server behind a DNS tunnel uses the resolvers its link names.
+#[cfg(target_os = "android")]
+pub fn network_resolvers() -> Vec<std::net::IpAddr> {
+    Vec::new()
+}
+
 #[cfg(windows)]
 pub fn is_elevated() -> bool {
     unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
@@ -339,7 +401,7 @@ pub fn scan_with(adapters: &[Adapter], our_proxy: bool) -> Vec<Conflict> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-pub use crate::unixnet::{adapters, is_elevated, metered, network_id, running_apps, scan};
+pub use crate::unixnet::{adapters, is_elevated, metered, network_id, network_resolvers, running_apps, scan};
 
 /// On Android the app reports the network the phone is on.
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]

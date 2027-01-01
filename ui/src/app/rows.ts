@@ -33,10 +33,14 @@ export function toRow(s: ServerView): Row {
   return row
 }
 
-/** The working server with the lowest delay, other than `not` and the ones the switching rules leave out. */
+/** A delay as it counts for picking a server, as in the engine: one that keeps failing has to be up to three times as fast. */
+const cost = (r: Row) => (r.delay ?? 1e9) * (3 - 2 * (r.steady ?? 0.8))
+
+/** The best working server by its delay and how reliably it works on this network, other than `not` and the ones the
+ *  switching rules leave out. */
 export function fastestOf(rows: Row[], not?: string): Row | undefined {
   let best: Row | undefined
-  for (const r of rows) if (!r.by_hand && (r.result === 'ok' || r.result === 'slow') && r.name !== not && (!best || (r.delay ?? 1e9) < (best.delay ?? 1e9))) best = r
+  for (const r of rows) if (!r.by_hand && (r.result === 'ok' || r.result === 'slow') && r.name !== not && (!best || cost(r) < cost(best))) best = r
   return best
 }
 

@@ -17,14 +17,22 @@ const TITLES = {
   sub_quota: () => '{name} has used {n}% of its traffic',
   kill_switch_blocking: () => 'VPN mode dropped, so traffic is blocked',
   vpn_retrying: () => 'VPN mode is off',
+  engine_retrying: () => 'Disconnected: the engine kept stopping',
+  gave_up: () => 'TunRay stopped trying to reconnect',
+  gave_up_blocked: () => 'TunRay stopped trying to reconnect',
   tests_blocked: () => "Failed tests weren't saved",
   moved_faster: () => 'Moved to {name}',
   trying_next: () => 'Connecting to {name}',
+  on_dns: () => 'Connected to {name}',
+  other_vpn_off: () => 'TunRay turned off {name}',
+  other_vpn_back: () => '{name} turned itself back on',
+  entry_gone: () => 'The entry server {name} is gone',
 } as const
 
 const WHY = {
-  offline: () => t('Your internet is down. Check Wi-Fi or mobile data, then try again.'),
+  offline: () => t("Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are."),
   filtered: () => t('Your network only lets some sites through, which usually means whitelisting. Try a server behind a CDN, or another network.'),
+  name_blocked: () => t('This network probably blocks this server by its name. Try another server, or another network.'),
   server: () => t('Your internet works, so this server is blocked or offline. Try another server.'),
 } as const
 
@@ -73,6 +81,8 @@ const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: strin
   proxy_old_service: { why: () => t('SOCKS and HTTP servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or Whole PC with this server.') },
   masque_old_service: { why: () => t('WARP servers and entry servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or Whole PC with this server.') },
   no_ipv6: { why: () => t("The server's address is IPv6, and this internet connection has none."), next: () => t('Pick IPv4 in WARP settings if it is a WARP server, or use another server.') },
+  warp_no_server: { why: () => t('WARP is set to come out in a country where you have no server.'), next: () => t('Pick another country in Settings, under Connection, or add a server there.'), settings: 'connection' },
+  entry_gone: { why: () => t('Its entry server was removed, and it never connects directly.'), next: () => t("Pick another entry server or none in the server's menu.") },
   fragment_old_service: { why: () => t('Splitting the TLS hello in VPN mode needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the split off in Settings, under Censorship.'), settings: 'censorship' },
   finalmask_old_service: { why: () => t("This server's TLS split, F&F, decoy or cipher suites need a newer TunRay service in VPN mode."), next: () => t('Reinstall TunRay to update it.') },
   insecure_link: { why: () => t('This link turns certificate checks off (insecure=1), which Xray no longer allows.'), next: () => t("If the server uses its own certificate, pick Trust certificate in the server's menu. Otherwise ask your provider for a link with pcs.") },
@@ -131,10 +141,11 @@ export function explainFailure(e: Notice): Failure {
     if (!e.server) return { title: t('A firewall blocks VPN mode'), lead: t("A firewall or security app on this PC refused traffic through TunRay's adapter. Whole PC and App ports still work.") }
     return { title: t(TITLES.vpn_blocked(), { name: e.server }), lead: t("{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. Whole PC and App ports work alongside it.", { name: e.server }) }
   }
-  const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? '', n: e.amount ?? 0 }) : known(e.title)
+  const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? e.other_vpn ?? '', n: e.amount ?? 0 }) : known(e.title)
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }
   if (e.kind === 'moved_faster') return { title, lead: t('A background retest found it answers in {ms} ms, much faster than {name}.', { ms: e.amount ?? 0, name: e.kept ?? '' }) }
   if (e.kind === 'trying_next') return { title, lead: t("{name} didn't answer, so TunRay tested your other servers.", { name: e.kept ?? '' }) }
+  if (e.kind === 'on_dns') return { title, lead: t('Only DNS gets through, so this connection is slow. TunRay goes back as soon as another server answers.') }
   if (e.kind === 'rules_unmet') return { title, lead: t('No other server that fits them answered, so TunRay stays on it.'), action: openSettings ? { label: t('Switching rules'), run: () => openSettings?.('switching') } : undefined }
   if (e.kind === 'server_down' && e.amount && e.diagnosis === 'server')
     return {
@@ -145,6 +156,16 @@ export function explainFailure(e: Notice): Failure {
   if (e.kind === 'tests_blocked' && e.diagnosis === 'offline') return { title, lead: t('The internet connection dropped during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'vpn_retrying') return { title, lead: t("It couldn't start again, so apps go online without the VPN. TunRay keeps trying to turn it back on.") }
+  if (e.kind === 'other_vpn_off') return { title, lead: t("Only one VPN can carry all traffic. TunRay doesn't turn it back on when you disconnect.") }
+  if (e.kind === 'other_vpn_back') return { title, lead: t("Turn it off in its own app, or it can get in the way of TunRay's VPN mode.") }
+  if (e.kind === 'entry_gone')
+    return {
+      title: e.server ? title : t('An entry server is gone'),
+      lead: e.cause ? t("Servers that always use it don't connect until you pick another entry server or none.") : t('The servers that used it connect directly from now on.'),
+    }
+  if (e.kind === 'gave_up') return { title, lead: t('Traffic goes out directly, without the VPN. Connect to try again.') }
+  if (e.kind === 'gave_up_blocked') return { title, lead: t('The internet stays blocked until you connect, disconnect or turn off the kill switch.') }
+  if (e.kind === 'engine_retrying') return { title, lead: t('TunRay keeps trying to connect again. Until then, apps go online without it.'), detail: e.detail?.trim() || undefined }
   if (e.kind === 'kill_switch_blocking') {
     // Why VPN mode dropped, then what happens now. The usual next step would be to connect again, which TunRay already does.
     const why = e.cause && Object.hasOwn(CAUSES, e.cause) ? [CAUSES[e.cause].why(e.other_vpn)] : []
@@ -163,7 +184,10 @@ export function explainFailure(e: Notice): Failure {
   const action = fix ?? (find ? { label: t('Find what works'), run: find } : other && { label: t('Connect to the fastest'), run: other })
   lines.push(...why)
   if (find && (!e.diagnosis || e.diagnosis === 'server')) lines.push(t('What gets through to WARP changes with the network. TunRay can look for a way that works now.'))
-  else if (e.diagnosis && !over) lines.push(WHY[e.diagnosis]())
+  else if (e.diagnosis && !over) {
+    lines.push((WHY[e.diagnosis] ?? WHY.server)())
+    if (e.tried_ways && e.diagnosis !== 'offline') lines.push(t('TunRay also tried the ways past a filter, and none got through.'))
+  }
   else if (!cause && LOCAL.has(e.kind)) lines.push(t('The problem is on this PC, not the server.'), t('Try again, or restart TunRay if it keeps failing.'))
   let detail = e.detail?.trim() || undefined
   // The engine repeats the kept server at the start of the detail. The line above already says it.

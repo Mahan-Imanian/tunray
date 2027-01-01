@@ -25,36 +25,36 @@ sections for the other systems say what their packages carry.
   (fingerprint F554 A368 7412 CFFE BDEF E0A3 12F5 F7B4 2F2B 01E7).
 - "OpenVPN" is a trademark of OpenVPN Inc. TunRay is not made or endorsed by OpenVPN Inc.
 
-### Xray-core 26.11.9
+### Xray-core 26.12.31
 
-- What: `xray.exe` in `cores/26.11.9`, the engine for every other server type.
+- What: `xray.exe` in `cores/26.12.31`, the engine for every other server type.
 - Licence: Mozilla Public License 2.0. Source: <https://github.com/XTLS/Xray-core>.
 
 ### Wintun 0.14.1
 
-- What: `wintun.dll` in `cores/26.11.9`, the virtual network adapter VPN mode uses with Xray and with OpenVPN.
+- What: `wintun.dll` in `cores/26.12.31`, the virtual network adapter VPN mode uses with Xray and with OpenVPN.
 - Licence: the Wintun prebuilt binaries licence, which allows redistributing the unmodified DLL. Source and licence:
   <https://www.wintun.net/>.
 
-### Xray-core 26.11.9 for Android
+### Xray-core 26.12.31 for Android
 
 - What: `libxray.so` in the Android app, a separate program that TunRay starts. The arm64-v8a and x86_64 files are Xray's
   own release builds. Xray publishes none for armeabi-v7a and x86, so TunRay builds those two, unchanged, from the same
   commit (676eaf66f8f05d4d558ee7a74b4736623d3feeb9) with `scripts/build-xray-android.sh`.
 - Licence: Mozilla Public License 2.0. Source: <https://github.com/XTLS/Xray-core>.
 
-### Xray-core 26.11.9 for Linux and macOS
+### Xray-core 26.12.31 for Linux and macOS
 
-- What: `xray` in `cores/26.11.9`, Xray's own release builds for x86_64 and arm64. `scripts/fetch-cores.sh` checks each
+- What: `xray` in `cores/26.12.31`, Xray's own release builds for x86_64 and arm64. `scripts/fetch-cores.sh` checks each
   against its pinned SHA-256 hash.
 - Licence: Mozilla Public License 2.0. Source: <https://github.com/XTLS/Xray-core>.
 
 The Linux packages don't carry OpenVPN. They use the distribution's own `openvpn` package.
 
-### OpenVPN 2.6.23 for macOS
+### OpenVPN 2.6.24 for macOS
 
-- What: `openvpn` in `cores/openvpn-2.6.23` of the Mac app, a separate program that TunRay starts for OpenVPN servers.
-  `scripts/build-openvpn-macos.sh` builds it, unchanged, from `openvpn-2.6.23.tar.gz` and checks every source file
+- What: `openvpn` in `cores/openvpn-2.6.24` of the Mac app, a separate program that TunRay starts for OpenVPN servers.
+  `scripts/build-openvpn-macos.sh` builds it, unchanged, from `openvpn-2.6.24.tar.gz` and checks every source file
   against a pinned SHA-256 hash.
 - Built into it: OpenSSL 3.6.5 (Apache License 2.0), LZO 2.10 (GNU General Public License version 2 or later) and
   LZ4 1.10.0's library (BSD 2-Clause).

@@ -29,6 +29,7 @@ export const settingsList = (): { id: string; page: SettingsPage; name: string; 
   { id: 'mode', page: 'connection', name: t('Who uses the connection'), words: 'connection mode vpn proxy whole pc app ports' },
   { id: 'openvpnmode', page: 'connection', name: t('Open in VPN mode'), words: 'open start default vpn mode' },
   { id: 'killswitch', page: 'connection', name: t('Block traffic if VPN mode drops'), words: 'kill switch block traffic' },
+  { id: 'warp-country', page: 'connection', name: t('WARP country'), words: 'warp cloudflare location exit' },
   { id: 'warp', page: 'connection', name: t('Keep WARP working on every network'), words: 'warp cloudflare' },
   { id: 'socks', page: 'ports', name: t('SOCKS5 port'), words: 'socks5 port proxy' },
   { id: 'http', page: 'ports', name: t('HTTP port'), words: 'http port proxy' },

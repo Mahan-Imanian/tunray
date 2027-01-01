@@ -25,6 +25,8 @@ rand = "0.9"
 ring = "0.17"
 x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
 sha2 = "0.10"
+minisign-verify = "0.3"
+zstd = { version = "0.13", default-features = false }
 sha1 = "0.10"
 hmac = "0.12"
 aes = "0.8"

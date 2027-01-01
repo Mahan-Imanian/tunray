@@ -8,18 +8,21 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 dest=${1:-$root/core/cores}
-version=$(sed -nE 's/^pub const VERSION: &str = "([0-9.]+)".*/\1/p' "$root/core/crates/vpn-core/src/openvpn.rs")
+version=$(grep -A1 '^#\[cfg(target_os = "macos")\]' "$root/core/crates/vpn-core/src/openvpn.rs" | sed -nE 's/^pub const VERSION: &str = "([0-9.]+)".*/\1/p')
+[ -n "$version" ] || { echo "openvpn.rs names no OpenVPN for macOS" >&2; exit 1; }
 work=${OPENVPN_BUILD_DIR:-$root/core/target/openvpn-macos}
 export MACOSX_DEPLOYMENT_TARGET=13.3
 jobs=$(sysctl -n hw.ncpu)
 mkdir -p "$work/src"
+# Every archive in there is built from and goes out with the release, so none of another version may stay.
+find "$work/src" -name 'openvpn-*.tar.gz' ! -name "openvpn-$version.tar.gz" -delete
 
 get() { # url sha256
   local file=$work/src/${1##*/}
   [ -f "$file" ] || curl -fsSL --retry 3 -o "$file" "$1"
   echo "$2  $file" | shasum -a 256 -c - >/dev/null || { rm -f "$file"; echo "$file does not match its pinned hash" >&2; exit 1; }
 }
-get "https://build.openvpn.net/downloads/releases/openvpn-$version.tar.gz" 4041c709162bec1325abf5aa8cf27a255cc477c634b15ee310411c701fc40a96
+get "https://build.openvpn.net/downloads/releases/openvpn-$version.tar.gz" 159bd402bac1dfba4aafb021bf788be6a18b2238d1214d60fdc6713a72cf1f32
 get https://github.com/openssl/openssl/releases/download/openssl-3.6.5/openssl-3.6.5.tar.gz a2157c2830efdec3788939b00c9b0638306d3f0bbb76dc4832ee503bb397df98
 get https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz c0f892943208266f9b6543b3ae308fab6284c5c90e627931446fb49b4221a072
 get https://github.com/lz4/lz4/releases/download/v1.10.0/lz4-1.10.0.tar.gz 537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b

@@ -14,14 +14,22 @@ pub enum Diagnosis {
     Filtered,
     /// The internet works directly, so the server itself is blocked or offline.
     Server,
+    /// The internet works, and something else answered the server's TLS hello. Most likely the network blocks its name.
+    NameBlocked,
 }
 
 impl Diagnosis {
+    /// With what the server's own test heard in place of its TLS hello. Without internet that can't be the reason.
+    pub fn with_heard(self, heard: bool) -> Self {
+        if heard && self != Diagnosis::Offline { Diagnosis::NameBlocked } else { self }
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             Diagnosis::Offline => "offline",
             Diagnosis::Filtered => "filtered",
             Diagnosis::Server => "server",
+            Diagnosis::NameBlocked => "name_blocked",
         }
     }
 }
@@ -34,15 +42,24 @@ pub fn classify(test_address_ok: bool, ip_ok: bool) -> Diagnosis {
     }
 }
 
-/// A well-known anycast address that answers on 443 almost everywhere.
-const IP_TARGET: &str = "1.1.1.1:443";
+/// Well-known addresses of several providers that answer on 443 almost everywhere, over both kinds of address.
+const IP_TARGETS: [&str; 6] = ["1.1.1.1:443", "8.8.8.8:443", "9.9.9.9:443", "[2606:4700:4700::1111]:443", "[2001:4860:4860::8888]:443", "[2620:fe::fe]:443"];
+
+/// Whether anything on the internet answers. A login page or a filter can take a connection itself, so only a TLS
+/// answer with a valid certificate counts.
+pub async fn answers(probe_url: &str) -> bool {
+    let Ok(client) = reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(3)).build() else { return false };
+    let urls = IP_TARGETS.iter().map(|t| format!("https://{t}/")).chain(probe_url.starts_with("https://").then(|| probe_url.to_string()));
+    futures::future::select_ok(urls.map(|u| Box::pin(client.head(u).send()))).await.is_ok()
+}
 
 pub async fn run(probe_url: &str) -> Diagnosis {
     let direct = async {
         let Ok(client) = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(4)).build() else { return false };
         client.get(probe_url).send().await.is_ok_and(|r| r.status().is_success() || r.status().is_redirection())
     };
-    let ip = async { matches!(tokio::time::timeout(Duration::from_secs(3), tokio::net::TcpStream::connect(IP_TARGET)).await, Ok(Ok(_))) };
+    let connects = futures::future::select_ok(IP_TARGETS.map(|t| Box::pin(tokio::net::TcpStream::connect(t))));
+    let ip = async { matches!(tokio::time::timeout(Duration::from_secs(3), connects).await, Ok(Ok(_))) };
     let (a, b) = tokio::join!(direct, ip);
     classify(a, b)
 }

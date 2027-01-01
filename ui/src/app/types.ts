@@ -37,9 +37,15 @@ export type ServerView = {
   cdn?: boolean
   /** A Cloudflare WARP MASQUE server: HTTP/2 over TCP or HTTP/3 over QUIC, the TLS name the network sees, WARP's
    * IPv6 address instead of its IPv4 one, and a STUN request ahead of HTTP/3. */
-  warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; stun?: boolean; decoy?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string } | null
+  warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; stun?: boolean; decoy?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string; through?: string } | null
   /** The country sites see through it, once read. */
   country?: string
+  /** The server that carries its connection, always or only when it doesn't connect directly. `gone`: no longer in the list. */
+  entry?: { id: string; always: boolean; gone?: boolean } | null
+  /** It goes through that entry on this network. */
+  through_entry?: boolean
+  /** How reliably it worked on this network, from 0 to 1. */
+  steady?: number
   /** The switching rules leave it out, so only the user connects to it. */
   by_hand?: boolean
 }
@@ -61,6 +67,8 @@ export type ConnView = {
   blocked?: boolean
   /** VPN mode couldn't start again and is off, and TunRay keeps trying. Apps go online without it meanwhile. */
   retrying?: boolean
+  /** TunRay stopped trying to bring the connection back. With blocked, the kill switch still blocks traffic. */
+  gave_up?: boolean
   /** The server a direct test may reach outside VPN mode, and when it ends in Unix ms. */
   direct_test?: { id: string; until: number }
   /** Bytes since connecting, as last counted. */
@@ -71,8 +79,9 @@ export type ConnView = {
   stage?: StartStage | null
 }
 
-/** A step of an OpenVPN start: trying address `n` of `of`, signing in, or trying again after a refusal. */
-export type StartStage = { step: 'address' | 'refused'; n: number; of: number } | { step: 'signing_in' }
+/** A step of a connect: for OpenVPN, trying address `n` of `of`, signing in, or trying again after a refusal. For the
+ *  others, trying ways past a filter. */
+export type StartStage = { step: 'address' | 'refused'; n: number; of: number } | { step: 'signing_in' } | { step: 'past_filter' }
 
 /** Live speeds in bytes a second and the bytes since connecting, once a second while the window watches. */
 export type Traffic = { up_per_sec: number; down_per_sec: number; up_total: number; down_total: number }
@@ -117,13 +126,20 @@ export type FailureCause =
   | 'proxy_old_service'
   | 'masque_old_service'
   | 'no_ipv6'
+  | 'warp_no_server'
+  | 'entry_gone'
   | 'insecure_link'
+
+/** How far the test of one group is. */
+export type GroupTest = { group: string; kind: TestKind; done: number; total: number }
 
 export type Snapshot = {
   servers: ServerView[]
   conn: ConnView
   /** `background`: the engine started this run on its own schedule (Retest in the background). */
-  testing: { kind: TestKind; done: number; total: number; started_at: number; background?: boolean } | null
+  testing: { kind: TestKind; done: number; total: number; started_at: number; background?: boolean; groups?: GroupTest[] } | null
+  /** Groups made by hand, also the empty ones. */
+  groups?: string[]
   core: { version: string; verified: boolean; error: string | null }
   conflicts?: Conflict[]
   health?: HealthPoint[]
@@ -135,6 +151,13 @@ export type Snapshot = {
   scout?: ScoutView | null
   /** The user's own country, set by hand or read by the engine. */
   home_country?: string
+  /** The country WARP comes out in when the user picked another than their own. */
+  warp_country?: string
+  /** The server TunRay would connect to itself, from what worked on this network and others. */
+  best?: string
+  /** UDP doesn't get through on this network. `only_udp`: and every server needs it. */
+  no_udp?: boolean
+  only_udp?: boolean
 }
 
 /** `checked_at`: when WARP was last checked or looked for on this network. `lane`: the way in that works here, none when nothing has. */
@@ -230,6 +253,8 @@ export type Settings = {
   open_in_vpn?: boolean
   /** Look for WARP connections that work on each network on its own, and keep the WARP servers set to them. */
   warp_scout?: boolean
+  /** The country WARP comes out in, through a server there. Empty: the user's own. */
+  warp_country?: string
   /** Real tests also move a little data each way, and fail servers whose data stalls. */
   check_flow?: boolean
   /** A server that fails a real test is tried again with the TLS split, F&F and a decoy, and what works is kept for it on that network. */
@@ -258,7 +283,7 @@ export type EngineEvent =
   | { type: 'server_moved'; from: string; to: string }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'vpn_retrying' | 'tests_blocked' | 'moved_faster' | 'trying_next'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server'; amount?: number; cause?: FailureCause; other_vpn?: string }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'vpn_retrying' | 'engine_retrying' | 'gave_up' | 'gave_up_blocked' | 'tests_blocked' | 'moved_faster' | 'trying_next' | 'on_dns' | 'other_vpn_off' | 'other_vpn_back' | 'entry_gone'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server' | 'name_blocked'; tried_ways?: boolean; amount?: number; cause?: FailureCause; other_vpn?: string }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }
@@ -267,10 +292,18 @@ export type EngineEvent =
 export type Request =
   | { type: 'hello'; version: number }
   | { type: 'get_state' }
-  | { type: 'import'; source: ImportSource }
+  /** `group`: the group made by hand the servers go to. A subscription keeps its own. */
+  | { type: 'import'; source: ImportSource; group?: string | null }
+  | { type: 'create_group'; name: string }
+  | { type: 'rename_group'; name: string; to: string }
+  | { type: 'remove_group'; name: string }
+  | { type: 'move_servers'; ids: string[]; group: string }
+  /** An empty `entry` takes the entry server away. */
+  | { type: 'set_entry'; ids: string[]; entry: string; always: boolean }
   | { type: 'remove'; ids: string[] }
   | { type: 'test'; ids: string[] | null; kind: TestKind; concurrency: number | null }
-  | { type: 'cancel_test' }
+  /** Without a group it stops every test. */
+  | { type: 'cancel_test'; group?: string | null }
   /** Without an id it ends the direct test. */
   | { type: 'direct_test'; id?: string; minutes?: number }
   | { type: 'speed_test_current' }

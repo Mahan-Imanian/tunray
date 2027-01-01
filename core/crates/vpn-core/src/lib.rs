@@ -14,9 +14,11 @@ pub mod chain;
 pub mod connect;
 pub mod country;
 pub mod decoy;
+pub mod dns_route;
 pub mod dnscheck;
 pub mod doh;
 pub mod journal;
+pub mod login;
 #[cfg(target_os = "macos")]
 pub mod macproc;
 pub mod model;

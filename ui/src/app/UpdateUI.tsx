@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
+import logo from '../assets/tunray.png'
 import { useEffect, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { ERROR_MS, engineText, notify } from './notify'
@@ -42,7 +43,8 @@ export function UpdatePill() {
   )
 }
 
-export function UpdateCard() {
+/** The app, its version and where its updates stand. The three share one card, so the version shows once. */
+export function UpdateCard({ news }: { news?: ReactNode }) {
   const u = useUpdates()
   if (!u) return null
   const p = u.phase
@@ -77,14 +79,23 @@ export function UpdateCard() {
   return (
     <div className="upd-card">
       <div className={`upd-status${status.tone ? ` ${status.tone}` : ''}`} aria-live="polite">
-        <span className="upd-status-ico" aria-hidden>
-          {status.icon}
+        <span className="upd-app" aria-hidden>
+          <img src={logo} alt="" width={64} height={64} draggable={false} />
         </span>
         <span className="upd-status-txt">
-          <b>{status.title}</b>
+          <b>
+            TunRay <bdi>{u.current}</bdi>
+          </b>
+          {(p.kind !== 'idle' || !status.sub) && (
+            <span className="upd-state">
+              {status.icon}
+              {status.title}
+            </span>
+          )}
           {status.sub && <small>{status.sub}</small>}
         </span>
         <span className="upd-actions">
+          {news}
           {p.kind === 'ready' && (
             <button className="btn primary" onClick={restart} disabled={u.restarting}>
               {u.restarting ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <RefreshCw size={14} aria-hidden />}

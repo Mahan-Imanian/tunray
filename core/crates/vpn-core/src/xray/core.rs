@@ -8,28 +8,28 @@ use serde::{Deserialize, Serialize};
 
 /// Xray's own Windows builds. `scripts/fetch-cores.ps1` downloads them and checks these hashes.
 #[cfg(all(windows, target_arch = "x86_64"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "c23874c287c218c3371bb115a9e95d30fa722725899b7e1e11b3fcf3006b9a40")];
 #[cfg(all(windows, target_arch = "x86"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "dd09bb020fdcdb9b9f135ec8c65740b99416f65b4cc43710dd5218df178c8e91")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "dd622c131b82a399b55e5b8d5ae380988f27d7fb2b6d02233932ad1ef3c7efc3")];
 #[cfg(all(windows, target_arch = "aarch64"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "8aa488d8520e8fe1f73891bfeffd70d621567544546fff935d6795f2b64cb8ba")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "9b4680ad58d345b2b7a00455d5200614242f6262e704bfca96563c81894b2784")];
 /// Xray's own Linux and macOS builds. `scripts/fetch-cores.sh` downloads them and checks these hashes.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "ef3092f3fd22a027102a4bada7119a5e4741f8eccc3f182be44d30490cb8d956")];
 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "c2d1e66a130556d32089adcf38202fcb6f9027e41fb456cc2cda9a5fabdc093a")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "baa3c10832fd2c53b7a0c113c7130c3db373b7b1b9804bef9f82159cd9e76673")];
 #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "e0421c5877c4819f672b5bc56e553502a4e14efcc17ec88691240a5d7f52cc31")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "7de14feb0675e20e43f4179b923ea935e43f127b7115e18d49fed54ec7a79fb4")];
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "6637be75bad1a35e17b2c389e04d18044861545edc9b45c6118f329b8f8b3643")];
 #[cfg(target_os = "ios")]
 pub const PINNED: &[(&str, &str)] = &[("26.11.9", "")];
 /// Xray's own Android builds for the 64-bit phones. It publishes none for 32-bit ones, so those two are built from the
 /// same release with `scripts/build-xray-android.sh`.
 #[cfg(all(target_os = "android", target_arch = "aarch64"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "dbfe83c136ebb58635f5ad4e21d1df077473aa6fc4bfa1b7ee193516d0af8255")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "34a8d46bbd59954026463c01331767bdff1a1f99f8fb94de62ffc767b342e85a")];
 #[cfg(all(target_os = "android", target_arch = "x86_64"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "63ba44d391e1bfd4061fad9584ed171671b5928b91128001bf4921e8cb9b46aa")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "6d054d94d3e2a5c9f723deedac2db4f7cdf3985e2544255408f1c2fc98788089")];
 #[cfg(all(target_os = "android", target_arch = "arm"))]
 pub const PINNED: &[(&str, &str)] = &[("26.11.9", "0bbbd05f66046d4cc7f090104ade286b0ff1b2911f0aa4f22ac667ef79e4332f")];
 #[cfg(all(target_os = "android", target_arch = "x86"))]

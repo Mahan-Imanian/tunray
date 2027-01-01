@@ -80,6 +80,14 @@ to the split settings.
 Servers whose link carries its own splits, and servers behind an entry server,
 whose connection the network never sees, get the usual second try.
 
+A connect that fails does the same (`daemon/ways.rs`), once, before it counts as
+failed. The server is tried as it is and every way at once, each for up to 6
+seconds, and the connect goes on with the mildest that works. The tries end
+after 2.5 seconds when the server's port doesn't open and a decoy can't go
+around that. They don't run when the failure came from this PC, or while
+TunRay recovers on its own. When TunRay then looks for another server and none
+answers as it is, the first 8 it can change are tried the same way.
+
 Results are kept per network (`daemon/net_results.rs`). Each minute the engine
 works out a salted hash of the network, the same key the WARP search uses.
 When it changes, the results in use are put away under the network that was
@@ -270,8 +278,9 @@ Logs.
 
 In VPN mode, Xray runs in front of OpenVPN, so your rules apply to OpenVPN
 servers too. If another VPN blocks Xray's adapter, OpenVPN runs on its own,
-without rules. The service runs OpenVPN 2.6.23 itself (the official Windows
-build, every file checked against a pinned SHA-256):
+without rules. The service runs OpenVPN itself: on Windows the official 2.6.23
+build, every file checked against a pinned SHA-256, on a Mac 2.6.24 built from
+its pinned source, and on Linux the distribution's own package:
 
 1. The engine sanitises the `.ovpn` on import, keeping an allow-list of client
    options and inline certificates and keys. Certificate and key files the
@@ -333,6 +342,20 @@ Sign-in passwords are protected with Windows DPAPI for your account; the engine
 unprotects one only to hand it to the service over its admin-only pipe.
 
 ## Other VPNs
+
+On Windows and Linux, when you turn VPN mode on while another VPN takes all
+traffic, the service disconnects that VPN first (`vpn-svc/src/takeover.rs`). It finds it
+itself: the engine only asks, and names no program or connection. On Windows it
+hangs up a connection from Windows' own VPN settings, or stops the service of a
+WireGuard tunnel. On Linux it takes down a NetworkManager connection, stops a
+running `wg-quick@` or OpenVPN service, or runs `wg-quick down` when only root
+can change the config. It never kills the other VPN's program or changes its
+settings, and only for a user who may administer the computer (in
+Administrators on Windows, and in `sudo`, `wheel` or `admin` on Linux). With the kill switch
+on, the block goes up before the other VPN goes down. A VPN that leads only to
+some networks stays on. So does any other VPN, and one a server needs, because
+its last test passed only through that VPN. TunRay then works beside it, as
+described below. A reconnect TunRay makes by itself turns nothing off.
 
 Every 3 seconds the engine checks the network adapters and the Windows proxy
 (read-only, about 15 ms). Another VPN counts only while its adapter is up with
@@ -628,24 +651,66 @@ and routes the entry server's address, not the server's, and it gets the pair
 from version 8 of its pipe protocol on. A chained
 session starts afresh on a server change instead of changing in place.
 
+A server that isn't from a subscription can have an entry of its own
+(`vpnd/src/daemon/entries.rs`), saved with it and left out of shared links. By
+default it's one more way to try, after a direct connection and the ways past a
+filter. What works is kept for that server on that network, so another network
+starts with a direct connection again. With **Always**, no test, speed test,
+switch or reconnect dials the server itself. If its entry is removed, the engine
+puts a dead end in the entry's place, so nothing can go around it, and says that
+the server needs another entry.
+
 ## Staying connected
 
 If Xray stops, it is started again, up to 3 times a minute in VPN mode and 5 in
 the other modes. A restart counts as running only once Xray itself listens on
 its port, checked the same way as the first start. A restart that fails that
 check counts as another stop, so a core that can't come back ends the
-connection with a message instead of showing as connected.
+connection with a message instead of showing as connected. In App ports and
+Whole PC with Recover on its own on, the engine then tries to connect again
+(`daemon/crashes.rs`): the same server first, then its group and another
+group's best. It waits 3, 10 and 30 seconds and then a minute between rounds,
+and the waits start short again only after a connection that lasted 5 minutes,
+a disconnect or a pick of yours. Until it's back, apps go online without TunRay.
+
+These tries, and the ones that bring VPN mode back, end after 30 minutes
+(`daemon/patience.rs`). So does VPN mode itself when it's on and no server
+answers: the engine ends the session with `Hold` when the kill switch is on,
+which leaves the block, and with `Stop` when it's off. A service older than
+version 12 can't keep the block, so VPN mode stays on there. The time adds up over connections that drop again
+within 5 minutes, so a server that comes and goes can't keep them running. If
+something else ends the session in the service, the kill switch's block goes
+with it, so the engine starts VPN mode again at once to bring the block back.
+After three of those in a row it waits like above and has the service block
+traffic meanwhile (`SetKillSwitch` without a session, from version 12 of the
+pipe protocol on). With an older service, or if the service refuses, traffic
+goes out directly until VPN mode is back. The time starts again after a longer connection, a network
+change, waking up, a connect or a disconnect, and stands still while the PC
+sleeps or has no network. Giving up leaves the kill switch's block as it is: the
+engine then stays up without the app, since the service ends the block once no
+engine is connected to it.
+
+`vpn-on.json` in the data folder says that VPN mode is on and through which
+server (`daemon/comeback.rs`). A disconnect, leaving VPN mode and a normal quit
+empty it. An engine that finds it filled follows one that crashed. If the
+service still runs the session, the engine takes it over. Otherwise it connects
+again with the tries above, in what is left of their 30 minutes. The file also holds the
+sign-in it was written in, so a restart of the computer doesn't count as a
+crash, and **When the app opens** decides then. After a fourth crash within 10
+minutes the engine stays off and says so. It ends a session that still runs with
+`Hold` (version 12 of the pipe protocol), which leaves the kill switch's block
+on. If the service has ended the block meanwhile, the engine asks for it again.
 
 When a connect fails and the network check blames the server, the server is
 marked as failed. If TunRay had picked it (`connect_auto`) and Recover on its
 own is on, the engine tests the likely stand-ins once
 (`daemon/fallback.rs`), the same ones a recovery would race, and connects to
-the best. It stops if you do anything else meanwhile, when there is no internet,
+the best. It stops if you do anything else meanwhile, when this computer has no network,
 and while the kill switch blocks. A failed WARP server starts the WARP search
 instead when **Keep WARP working on every network** is on.
 
 The engine's link to the VPN-mode service can drop while the service keeps
-VPN mode running. The engine then asks the service again every 2 seconds and
+VPN mode running. The engine then asks the service again, every 200 ms for 2 seconds and then every 2 seconds, and
 shows "Checking VPN mode…". VPN mode stays on if the service still runs it, and
 turns off with a message once the service says it stopped, Windows reports the
 service as stopped, or 30 seconds pass without an answer. Each question waits
@@ -875,8 +940,8 @@ kept as the server's `fm` field, and `cipherSuites` and `curvePreferences` as
 other `dialerProxy` is noted too, and the server is dialled directly.
 
 SOCKS and HTTP servers become Xray `socks` and `http` outbounds, with a user
-and password when they have one, and TLS when the config asks for it. They
-never get multiplexing. An HTTP proxy has no share link, because an `http://`
+and password when they have one, and TLS when the config asks for it. Only
+VLESS and VMess servers get multiplexing. An HTTP proxy has no share link, because an `http://`
 address is a subscription. Importers build an internal `http://` form that
 only they can read, so a pasted `http://` address never becomes a server.
 Xray's HTTP outbound carries TCP only. In VPN mode, UDP to such a server
@@ -899,8 +964,9 @@ reinstall TunRay or use App ports or Whole PC.
 
 TunRay connects to your servers, downloads your subscription addresses, and
 fetches the test address. When a connection fails, it also makes one direct
-request to the test address and opens one TCP connection to `1.1.1.1:443`,
-outside the proxy, to tell whether your internet, your network's filtering or
+request to the test address and opens a TCP connection to port 443 of
+Cloudflare, Google and Quad9 (`1.1.1.1`, `8.8.8.8`, `9.9.9.9` and their IPv6
+addresses), outside the proxy, to tell whether your internet, your network's filtering or
 the server is the problem. A few seconds after it starts, when its window is
 opened after more than an hour, and every 6 hours, it asks GitHub for
 `releases/latest/download/latest.json` to see whether a newer version is out
@@ -912,7 +978,13 @@ the service looks up server names over HTTPS from Cloudflare (`1.1.1.1`) and
 Google (`8.8.8.8`), outside the tunnel. When Windows can't find a
 subscription's address, or takes longer than 4 seconds, the engine looks that
 name up at the same two (`vpn-core/src/doh.rs`), over HTTPS first and with
-plain DNS when that gets no answer. Real tests download 64 KB from and
+plain DNS when that gets no answer. It asks them for a server's name too when
+Windows gives a public name only addresses of a private network, such as
+`10.0.0.1`, as some filters do. The address they give is then used first. A
+private address on the network this PC is on is left alone, and so are names
+such as `nas.local` and names the public resolvers don't know. So a server
+name that only a company's own DNS knows, given a private address elsewhere in
+that company's network, is seen by Cloudflare and maybe Google. Real tests download 64 KB from and
 upload 32 KB to Cloudflare's speed test through each server that answers,
 unless Settings › Testing › Check that data flows is off. When you run a speed test, it
 downloads from Cloudflare's speed test (`speed.cloudflare.com`) or the address
@@ -947,11 +1019,22 @@ carries a device id only when **Send a device id** is on for it.
 
 The failure message names the likely cause, in your language:
 
-| Direct test address | 1.1.1.1:443 | Message |
+| Direct test address | Known addresses | Message |
 |---|---|---|
 | answers | either | Your internet works, so this server is blocked or offline. |
 | no answer | answers | Your network only lets some sites through (whitelisting). |
-| no answer | no answer | Your internet is down. |
+| no answer | no answer | Nothing on the internet answers. |
+
+The known addresses are port 443 at Cloudflare, Google and Quad9, over IPv4 and
+IPv6 at once. One that answers is enough.
+
+When the ways past a filter were tried and none worked, the engine also knows
+what happened to the server's own connection. If its port opened and something
+other than TLS, such as a plain HTTP page, or a reset came back in place of the
+server's TLS answer, the message says that the network probably blocks the
+server by its name, unless the internet is down. It reads this from the log of
+the test's Xray and sends nothing extra for it. A broken server can send a reset
+too, so the message only says probably.
 
 When the failure comes from this PC instead, such as a taken local port, a
 firewall rule, another VPN's routes, the VPN-mode service or an OpenVPN sign-in

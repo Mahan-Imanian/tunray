@@ -3,6 +3,8 @@
 
 import { useId, type KeyboardEvent, type ReactNode } from 'react'
 import { motion } from 'motion/react'
+import type { LucideIcon } from 'lucide-react'
+import { useReduceMotion } from './motion'
 
 const SPRING = { type: 'spring' as const, visualDuration: 0.25, bounce: 0.1 }
 
@@ -42,7 +44,10 @@ export function Tabs<T extends string>({ items, value, onChange, label }: { item
   )
 }
 
+/** One capsule of options, whose raised part slides to the picked one. */
 export function Choice<T extends string>({ items, value, onChange, label, disabled, full }: { items: Item<T>[]; value: T; onChange: (v: T) => void; label: string; disabled?: boolean; full?: boolean }) {
+  const id = useId()
+  const reduceMotion = useReduceMotion()
   return (
     <div className={`choice${full ? ' full' : ''}`} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}>
       {items.map((it) => (
@@ -57,7 +62,35 @@ export function Choice<T extends string>({ items, value, onChange, label, disabl
           onClick={() => value !== it.value && onChange(it.value)}
           onKeyDown={(e) => arrows(e, items, value, onChange)}
         >
+          {value === it.value && <motion.span layoutId={`ch${id}`} layoutDependency={value} className="thumb" transition={reduceMotion ? { duration: 0 } : SPRING} />}
           <span className="lab">{it.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The large capsule, with an icon in each option. The arrow keys pick at once, or with `ask` only move to an option, for a choice that does something big. */
+export function Segments<T extends string>({ items, value, onChange, label, id, ask, off }: { items: { value: T; label: string; Icon: LucideIcon }[]; value: T; onChange: (v: T) => void; label: string; id?: string; ask?: boolean; off?: (v: T) => boolean }) {
+  const key = useId()
+  const reduceMotion = useReduceMotion()
+  const step = (e: KeyboardEvent) => {
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    if (!by) return
+    e.preventDefault()
+    const all = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]:enabled')]
+    const side = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+    const next = all[(all.indexOf(document.activeElement as HTMLButtonElement) + (side && document.documentElement.dir === 'rtl' ? -by : by) + all.length) % all.length]
+    next?.focus()
+    if (!ask) next?.click()
+  }
+  return (
+    <div className="segs" id={id} role="radiogroup" aria-label={label} onKeyDown={step}>
+      {items.map(({ value: v, label: name, Icon }) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} tabIndex={value === v ? 0 : -1} disabled={off?.(v)} onClick={() => value !== v && onChange(v)}>
+          {value === v && <motion.span layoutId={`sg${key}`} layoutDependency={value} className="thumb" transition={reduceMotion ? { duration: 0 } : SPRING} />}
+          <Icon size={18} aria-hidden />
+          <span className="lab">{name}</span>
         </button>
       ))}
     </div>

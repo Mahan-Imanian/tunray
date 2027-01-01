@@ -19,7 +19,7 @@
         "height": 800,
         "minWidth": 960,
         "minHeight": 600,
-        "backgroundColor": "#141416",
+        "backgroundColor": "#0b1112",
         "visible": false,
         "additionalBrowserArgs": "--in-process-gpu --disable-background-networking --disable-component-update --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
         "dragDropEnabled": false
@@ -43,8 +43,8 @@
       "binaries/tunray-svc"
     ],
     "resources": {
-      "../../core/cores/26.11.9/xray.exe": "cores/26.11.9/xray.exe",
-      "../../core/cores/26.11.9/wintun.dll": "cores/26.11.9/wintun.dll",
+      "../../core/cores/26.12.31/xray.exe": "cores/26.12.31/xray.exe",
+      "../../core/cores/26.12.31/wintun.dll": "cores/26.12.31/wintun.dll",
       "../../core/cores/openvpn-2.6.23/openvpn.exe": "cores/openvpn-2.6.23/openvpn.exe",
       "../../core/cores/openvpn-2.6.23/libcrypto-3-x64.dll": "cores/openvpn-2.6.23/libcrypto-3-x64.dll",
       "../../core/cores/openvpn-2.6.23/libssl-3-x64.dll": "cores/openvpn-2.6.23/libssl-3-x64.dll",

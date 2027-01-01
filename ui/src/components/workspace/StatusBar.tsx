@@ -60,9 +60,9 @@ export function StatusBar({ conn, live, onRetest }: { conn: ConnState; live: Ser
         <ShieldCheck className="size-3.5" />
         {on ? 'Protected' : conn === 'connecting' ? 'Connecting' : 'Unprotected'}
       </span>
-      <Item tip={`Xray-core 26.11.9 ${on ? 'is running' : 'is stopped'}. Click for core settings.`}>
+      <Item tip={`Xray-core 26.12.31 ${on ? 'is running' : 'is stopped'}. Click for core settings.`}>
         <Cpu className="size-3.5" />
-        Xray 26.11.9
+        Xray 26.12.31
       </Item>
       <Item
         tip="Local SOCKS and HTTP inbound. Click to copy."

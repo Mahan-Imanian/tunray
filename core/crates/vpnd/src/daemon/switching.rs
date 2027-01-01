@@ -93,6 +93,17 @@ impl Countries {
         self
     }
 
+    pub(super) fn read(&self, id: &str) -> Option<String> {
+        self.servers.get(id).cloned()
+    }
+
+    pub(super) fn forget(&mut self, ids: &[&str]) {
+        if ids.iter().any(|id| self.servers.contains_key(*id)) {
+            Arc::make_mut(&mut self.servers).retain(|id, _| !ids.contains(&id.as_str()));
+            self.unsaved = true;
+        }
+    }
+
     fn home(&self) -> Option<String> {
         self.home.clone().or_else(|| self.zone.clone())
     }
@@ -167,6 +178,8 @@ pub struct Judge {
     from: Option<(String, Option<String>)>,
     /// The user picked a server in their own country, so staying there is what they want.
     home_is_fine: bool,
+    /// The country WARP comes out in when it isn't the user's own.
+    warp: Option<String>,
 }
 
 fn is_warp(p: &Profile) -> bool {
@@ -179,12 +192,22 @@ fn group_of(p: &Profile) -> &str {
 }
 
 impl Judge {
+    #[cfg(test)]
     fn new(rules: SwitchRules, c: &Countries, chosen: Option<&Profile>, from: Option<&Profile>) -> Self {
+        Self::with_warp(rules, c, chosen, from, None)
+    }
+
+    fn with_warp(rules: SwitchRules, c: &Countries, chosen: Option<&Profile>, from: Option<&Profile>, warp: Option<String>) -> Self {
         let home = rules.home.clone().or_else(|| c.home());
-        let mut j = Self { rules, home, known: c.servers.clone(), from: None, home_is_fine: false };
+        let mut j = Self { rules, home, known: c.servers.clone(), from: None, home_is_fine: false, warp };
         j.from = from.map(|p| (group_of(p).to_string(), j.country(p)));
-        j.home_is_fine = chosen.is_some_and(|p| is_warp(p) || (j.home.is_some() && j.country(p) == j.home));
+        j.home_is_fine = chosen.is_some_and(|p| j.stays_home(p) || (j.home.is_some() && j.country(p) == j.home));
         j
+    }
+
+    /// WARP that comes out in the user's own country.
+    fn stays_home(&self, p: &Profile) -> bool {
+        self.warp.is_none() && is_warp(p)
     }
 
     /// The country read through a server, for the window.
@@ -195,6 +218,9 @@ impl Judge {
     /// The country read through a server before, or else the one its name gives. WARP keeps the user's own.
     fn country(&self, p: &Profile) -> Option<String> {
         if is_warp(p) {
+            if self.warp.is_some() {
+                return self.warp.clone();
+            }
             return self.known.get(&p.id).cloned().or_else(|| self.home.clone());
         }
         self.known.get(&p.id).cloned().or_else(|| country::named(&p.name))
@@ -229,13 +255,13 @@ impl Judge {
 
     /// Whether a server is worth testing: nothing known about it breaks a rule.
     pub fn may_try(&self, p: &Profile) -> bool {
-        self.group_ok(p) && !(is_warp(p) && self.guards_home()) && self.country(p).is_none_or(|c| self.country_ok(&c))
+        self.group_ok(p) && !(self.stays_home(p) && self.guards_home()) && self.country(p).is_none_or(|c| self.country_ok(&c))
     }
 
     /// Whether to move to a server, with the country its test just read. One that couldn't be read passes only when no
     /// rule depends on it.
     pub fn passes(&self, p: &Profile, read: Option<&str>) -> bool {
-        if !self.group_ok(p) || (is_warp(p) && self.guards_home()) {
+        if !self.group_ok(p) || (self.stays_home(p) && self.guards_home()) {
             return false;
         }
         // Tested over another connection, WARP shows that connection's country.
@@ -278,9 +304,9 @@ impl Daemon {
     /// The rules for a move away from `from`, or for a first pick without it.
     pub(super) fn judge(&self, inner: &Inner, from: Option<&Profile>) -> Judge {
         let chosen = from.and_then(|p| self.chosen_behind(p));
-        let mut j = Judge::new(inner.settings.switching.clone(), &self.countries(), chosen.as_ref(), chosen.as_ref().or(from));
+        let mut j = Judge::with_warp(inner.settings.switching.clone(), &self.countries(), chosen.as_ref(), chosen.as_ref().or(from), inner.warp_country().map(String::from));
         // A list with nothing but servers in the user's own country leaves no other choice.
-        j.home_is_fine |= inner.profiles.iter().all(|p| is_warp(p) || (j.home.is_some() && j.country(p) == j.home));
+        j.home_is_fine |= inner.profiles.iter().all(|p| j.stays_home(p) || (j.home.is_some() && j.country(p) == j.home));
         j
     }
 
@@ -428,7 +454,9 @@ impl Daemon {
     pub(super) fn allowed(&self, inner: &Inner, judge: &Judge, current: &str) -> (Vec<Profile>, usize) {
         let (yes, no): (Vec<&Profile>, Vec<&Profile>) = inner.profiles.iter().filter(|p| p.id != current).partition(|p| judge.may_try(p));
         let worked = no.iter().filter(|p| matches!(inner.results.get(&p.id).and_then(|r| r.real.as_ref()), Some(LastResult::Ok { .. }))).count();
-        (yes.into_iter().cloned().collect(), worked)
+        let mut yes: Vec<Profile> = yes.into_iter().cloned().collect();
+        inner.by_way(&mut yes);
+        (yes, worked)
     }
 
     /// Whether the rules let a recovery end on WARP, so looking for a way into it is worth it.

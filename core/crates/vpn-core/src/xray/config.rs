@@ -15,6 +15,8 @@ pub enum ConfigError {
     OpenVpnNeedsVpnMode,
     #[error("The decoy relay isn't running")]
     NoRelay,
+    #[error("No server in {0} to reach WARP through")]
+    NoEntry(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,7 +119,8 @@ fn stream(p: &Profile) -> Result<Value, ConfigError> {
         }
         Transport::Kcp { seed, header } => {
             s.insert("network".into(), json!("kcp"));
-            let masks = crate::antifilter::kcp_masks(seed.as_deref(), header.as_deref()).ok_or(ConfigError::Unsupported("This mKCP header type"))?;
+            let tunnel = crate::dns_route::server::asked(p).then(|| crate::dns_route::server::mask(p, &[]).ok_or(ConfigError::Unsupported("This server's DNS tunnel"))).transpose()?;
+            let masks = if let Some(m) = tunnel { vec![m] } else { crate::antifilter::kcp_masks(seed.as_deref(), header.as_deref()).ok_or(ConfigError::Unsupported("This mKCP header type"))? };
             s.insert("finalmask".into(), json!({ "udp": masks }));
         }
         Transport::Udp => {}
@@ -169,24 +172,24 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
         Protocol::OpenVpn { .. } => return Err(ConfigError::OpenVpnNeedsVpnMode),
         Protocol::Vless { id, flow, encryption } => json!({
             "protocol": "vless",
-            "settings": { "vnext": [{ "address": p.address, "port": p.port, "users": [{ "id": id, "encryption": encryption, "flow": flow.clone().unwrap_or_default() }] }] },
+            "settings": { "address": p.address, "port": p.port, "id": id, "encryption": encryption, "flow": flow.clone().unwrap_or_default() },
             "streamSettings": stream(p)?,
         }),
         Protocol::Vmess { id, alter_id, security } => json!({
             "protocol": "vmess",
-            "settings": { "vnext": [{ "address": p.address, "port": p.port, "users": [{ "id": id, "alterId": alter_id, "security": security }] }] },
+            "settings": { "address": p.address, "port": p.port, "id": id, "alterId": alter_id, "security": security },
             "streamSettings": stream(p)?,
         }),
         Protocol::Trojan { password } => json!({
             "protocol": "trojan",
-            "settings": { "servers": [{ "address": p.address, "port": p.port, "password": password }] },
+            "settings": { "address": p.address, "port": p.port, "password": password },
             "streamSettings": stream(p)?,
         }),
         // Xray has no SIP003 plugins (obfs-local, v2ray-plugin), and without one the server can only fail.
         Protocol::Shadowsocks { .. } if p.extra.get("plugin").is_some_and(|v| !v.trim().is_empty()) => return Err(ConfigError::Unsupported("Shadowsocks plugins")),
         Protocol::Shadowsocks { method, password } => json!({
             "protocol": "shadowsocks",
-            "settings": { "servers": [{ "address": p.address, "port": p.port, "method": method, "password": password }] },
+            "settings": { "address": p.address, "port": p.port, "method": method, "password": password },
             "streamSettings": stream(p)?,
         }),
         Protocol::Wireguard { secret_key, peer_public_key, address, reserved, mtu } => {
@@ -228,11 +231,12 @@ pub fn outbound(p: &Profile, tag: &str) -> Result<Value, ConfigError> {
         Protocol::Socks { user, pass } | Protocol::Http { user, pass } => {
             let mut server = json!({ "address": p.address, "port": p.port });
             if let Some(u) = user {
-                server["users"] = json!([{ "user": u, "pass": pass.clone().unwrap_or_default() }]);
+                server["user"] = json!(u);
+                server["pass"] = json!(pass.clone().unwrap_or_default());
             }
             json!({
                 "protocol": if matches!(p.protocol, Protocol::Http { .. }) { "http" } else { "socks" },
-                "settings": { "servers": [server] },
+                "settings": server,
                 "streamSettings": stream(p)?,
             })
         }
@@ -279,9 +283,14 @@ fn inbound_pair(local: &LocalInbound) -> [Value; 2] {
     ]
 }
 
+/// Xray multiplexes VLESS and VMess only.
 fn mux_allowed(p: &Profile) -> bool {
-    let vision = matches!(&p.protocol, Protocol::Vless { flow: Some(f), .. } if !f.is_empty());
-    !vision && !matches!(p.transport, Transport::Xhttp { .. }) && !matches!(p.protocol, Protocol::Wireguard { .. } | Protocol::Hysteria2 { .. } | Protocol::Socks { .. } | Protocol::Http { .. })
+    let kind = match &p.protocol {
+        Protocol::Vless { flow, .. } => flow.as_deref().is_none_or(str::is_empty),
+        Protocol::Vmess { .. } => true,
+        _ => false,
+    };
+    kind && !matches!(p.transport, Transport::Xhttp { .. })
 }
 
 pub fn connect_config(p: &Profile, local: &LocalInbound) -> Result<Value, ConfigError> {
@@ -348,7 +357,7 @@ pub fn proxy_outbound(p: &Profile, tuning: &Tuning) -> Result<Value, ConfigError
         shape(&mut proxy, p, &tuning.shaping);
     }
     if tuning.mux && mux_allowed(p) {
-        proxy["mux"] = json!({ "enabled": true, "concurrency": 8 });
+        proxy["settings"]["multiplex"] = json!({ "maxInnerConns": 8 });
     }
     if let Some(name) = &tuning.interface
         && !on_local_network(&p.address)
@@ -370,6 +379,9 @@ pub fn tun_outbound(p: &Profile, fragment: Option<Fragment>) -> Result<Value, Co
 /// Puts `p`'s entry server, if it has one, in front of the outbound tagged `tag`: Xray reaches the server through the
 /// entry, and only the entry's address leaves this PC. The entry gets the splits and the adapter binding instead.
 fn with_via(cfg: &mut Value, p: &Profile, tag: &str, shaping: &Shaping, iface: Option<&str>) -> Result<(), ConfigError> {
+    if let Some(country) = crate::chain::missing_entry(p) {
+        return Err(ConfigError::NoEntry(country.into()));
+    }
     let Some(entry) = crate::chain::entry_of(p) else { return Ok(()) };
     let via = format!("{tag}-via");
     let mut e = outbound(&entry, &via)?;
@@ -416,8 +428,7 @@ fn with_decoy(cfg: &mut Value, p: &Profile, tag: &str, adapter: Option<&str>) ->
         }
         main["streamSettings"]["sockopt"]["dialerProxy"] = json!(via);
     }
-    let user = json!({ "user": adapter.unwrap_or("-"), "pass": relay.pass });
-    outbounds.push(json!({ "tag": via, "protocol": "socks", "settings": { "servers": [{ "address": "127.0.0.1", "port": relay.port, "users": [user] }] } }));
+    outbounds.push(json!({ "tag": via, "protocol": "socks", "settings": { "address": "127.0.0.1", "port": relay.port, "user": adapter.unwrap_or("-"), "pass": relay.pass } }));
     Ok(())
 }
 
@@ -433,10 +444,15 @@ pub fn swappable(p: &Profile) -> bool {
 /// The server dialled by address instead of by name, with the name kept wherever the server sees it. For when a
 /// lookup would have to go through a tunnel that may be dead.
 pub fn pin_address(p: &Profile, ip: std::net::IpAddr) -> Profile {
-    let mut out = p.clone();
     if !swappable(p) || p.address.parse::<std::net::IpAddr>().is_ok() {
-        return out;
+        return p.clone();
     }
+    with_address(p, ip)
+}
+
+/// `pin_address` for any server, also one that needs a fresh start.
+pub fn with_address(p: &Profile, ip: std::net::IpAddr) -> Profile {
+    let mut out = p.clone();
     let name = p.address.clone();
     let fill = |h: &mut Option<String>| {
         if h.as_deref().is_none_or(str::is_empty) {
@@ -671,6 +687,9 @@ fn pin_server(cfg: &mut Value, p: &Profile, ips: &[std::net::IpAddr]) {
 /// even if that binding doesn't hold, which hasn't been confirmed on a live PC. Empty for other protocols. Pinned
 /// addresses as `pin_server` picks them: IPv4 when there are any.
 pub fn server_routes(p: &Profile, looked_up: &[std::net::IpAddr]) -> Vec<std::net::IpAddr> {
+    if crate::dns_route::server::asked(p) {
+        return crate::dns_route::server::routes(p);
+    }
     if !matches!(p.protocol, Protocol::Hysteria2 { .. } | Protocol::Wireguard { .. } | Protocol::Masque { http2: false, .. }) {
         return Vec::new();
     }

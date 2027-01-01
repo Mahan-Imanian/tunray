@@ -10,8 +10,11 @@ use tokio::task::JoinHandle;
 use vpn_core::Profile;
 use vpn_core::tester::{self, CancellationToken, Outcome, TestOptions};
 
-use super::{ConnPhase, Daemon, FAILOVER_RACERS, LastResult, RESULTS, cause_of, last_tests, now_ms, plain_error, shaping};
+use super::{ConnPhase, Daemon, FAILOVER_RACERS, LastResult, RESULTS, Tries, cause_of, last_tests, now_ms, plain_error, shaping, udp};
 use crate::diagnose::Diagnosis;
+
+/// Most servers tried past a filter in one round. Each takes one try per way.
+const PAST_FILTER_MAX: usize = 8;
 
 impl Daemon {
     /// Connects to a server TunRay chose, so another may take its place when it doesn't answer.
@@ -42,19 +45,21 @@ impl Daemon {
     }
 
     pub(super) async fn settle_failed_connect(self: &Arc<Self>, server: &Profile, why: String, network: Diagnosis, auto: bool, asked: u64) {
-        if network == Diagnosis::Server {
+        if matches!(network, Diagnosis::Server | Diagnosis::NameBlocked) {
             let mut inner = self.inner.lock().await;
             if inner.profiles.iter().any(|p| p.id == server.id) {
                 let e = inner.results.entry(server.id.clone()).or_default();
                 e.real = Some(LastResult::Failed { reason: why });
                 e.tested_at = Some(now_ms());
+                inner.learned(&server.id, super::udp::Seen::Failed);
                 self.persist_later(&inner, &[RESULTS]);
             }
             drop(inner);
             self.broadcast_state().await;
         }
-        // On a filtered network another server may still get through. Without internet none does.
-        if auto && network != Diagnosis::Offline {
+        // On a filtered network another server may still get through, also when the check's own two addresses don't.
+        // Without a network none does.
+        if auto && (network != Diagnosis::Offline || !self.line_is_down()) {
             self.try_next_server(server, asked).await;
         }
     }
@@ -73,7 +78,13 @@ impl Daemon {
             }
             let judge = self.judge(&inner, Some(failed));
             let allowed = self.allowed(&inner, &judge, &failed.id).0;
-            let tests: Vec<Profile> = crate::resilience::failover_candidates(failed, &allowed, &last_tests(&inner.results), FAILOVER_RACERS).iter().map(|p| inner.ready(p)).collect();
+            let needs = |p: &Profile| udp::needs_udp(&inner.ready(p));
+            let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
+            let mut likely = crate::resilience::failover_candidates(failed, &allowed, &last_tests(&inner.results), usize::MAX);
+            if needs(failed) && likely.iter().all(needs) {
+                likely.extend(crate::resilience::over_tcp_elsewhere(failed, &allowed, &udp));
+            }
+            let tests: Vec<Profile> = crate::resilience::first_of(likely, &udp, FAILOVER_RACERS).iter().map(|p| inner.ready(p)).collect();
             let opts = TestOptions {
                 concurrency: 16,
                 timeout: crate::resilience::TRY_TIMEOUT,
@@ -86,15 +97,23 @@ impl Daemon {
                 country: self.country_url(&inner),
                 eager: false,
                 shared: None,
+                heard: None,
             };
             (tests, opts, judge)
         };
         let Ok((_, bin)) = self.cores.active_binary() else { return };
-        if tests.is_empty() || !idle().await {
+        if tests.is_empty() {
+            return self.connect_over_dns(failed, asked).await;
+        }
+        if !idle().await {
             return;
         }
         self.push_log("info", "app", format!("{} didn't answer, so TunRay is testing {} other server(s)", failed.name, tests.len()));
-        let results = tester::real_delay_all(&bin, &tests, &opts, &CancellationToken::new(), |_| {}).await.unwrap_or_default();
+        let mut results = tester::real_delay_all(&bin, &tests, &opts, &CancellationToken::new(), |_| {}).await.unwrap_or_default();
+        // None of them as they are, so the likeliest are tried past a filter too.
+        if !results.iter().any(|r| matches!(r.outcome, Outcome::Ok { .. })) && idle().await {
+            results = self.past_filter(&tests, &opts, &bin).await;
+        }
         for r in &results {
             self.learn_tested(r).await;
         }
@@ -107,7 +126,7 @@ impl Daemon {
             .collect();
         let Some((next, _)) = crate::resilience::best_answer(failed, &answers) else {
             self.push_log("warning", "app", "No other server that fits the switching rules answered".into());
-            return;
+            return self.connect_over_dns(failed, asked).await;
         };
         if !idle().await {
             return;
@@ -123,8 +142,32 @@ impl Daemon {
             amount: None,
             cause: None,
             other_vpn: None,
+            tried_ways: false,
         });
         self.note_auto(Some(failed), &next.id);
         let _ = self.connect(next.id.clone(), false).await;
+    }
+
+    /// The first few of `tests` that a way past a filter could help, with what each way gave. A way that works is kept.
+    async fn past_filter(self: &Arc<Self>, tests: &[Profile], opts: &TestOptions, bin: &std::path::Path) -> Vec<tester::TestResult> {
+        let list: Vec<Profile> = {
+            let inner = self.inner.lock().await;
+            let changes = |p: &&Profile| !inner.steps(p, &opts.shaping).is_empty();
+            tests.iter().filter_map(|t| inner.profiles.iter().find(|p| p.id == t.id)).filter(changes).take(PAST_FILTER_MAX).cloned().collect()
+        };
+        if list.is_empty() {
+            return Vec::new();
+        }
+        self.push_log("info", "app", format!("None answered, so TunRay is trying ways past a filter on {} of them", list.len()));
+        let runs = self.ladder_runs(&list, opts, bin, &CancellationToken::new(), Tries::Steps).await;
+        let mut results = Vec::new();
+        for p in &list {
+            let worked = runs.iter().find_map(|(step, got)| got.iter().find(|r| r.id == p.id && matches!(r.outcome, Outcome::Ok { .. })).map(|r| (*step, r.clone())));
+            if let Some((step, r)) = worked {
+                self.set_split(p, step).await;
+                results.push(r);
+            }
+        }
+        results
     }
 }

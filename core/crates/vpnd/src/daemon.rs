@@ -39,6 +39,9 @@ struct Results {
     /// The way past the filter that made it work on this network when it failed as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     split: Option<vpn_core::antifilter::Step>,
+    /// How reliably it worked on this network, from 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    steady: Option<f32>,
 }
 
 struct Testing {
@@ -54,6 +57,8 @@ struct Testing {
     /// Servers from requests that joined this run. Delay tests of them start at once, beside the ones running.
     /// Speed tests share the line, so theirs wait for the ones before.
     queue: Vec<(Vec<Profile>, Option<usize>)>,
+    /// The parts the run is testing now, each of which can be stopped on its own.
+    batches: Vec<Batch>,
     /// Tells the run that `queue` has something.
     joined: Arc<tokio::sync::Notify>,
     /// The turns of all its delay tests together.
@@ -68,7 +73,7 @@ struct Testing {
     passed: Vec<String>,
     /// Servers tested a second time, since only those may be removed after a test.
     rechecked: std::collections::HashSet<String>,
-    /// The servers that passed had stopped answering before the second round, so nothing is removed.
+    /// The servers that passed stopped answering before or during the second round, so nothing is removed.
     net_lost: bool,
     /// Servers with a try that failed while the network was gone or traffic was blocked. A second try can end long
     /// after that, so it's noted at once.
@@ -90,6 +95,7 @@ impl Testing {
             waiting: planned.clone(),
             planned,
             queue: Vec::new(),
+            batches: Vec::new(),
             joined: Default::default(),
             turns: Arc::new(tokio::sync::Semaphore::new(turns.max(1))),
             next: Vec::new(),
@@ -102,6 +108,27 @@ impl Testing {
             background: None,
         }
     }
+
+    /// Notes a part of the run as started, without the servers whose test was stopped meanwhile.
+    fn start_batch(&mut self, list: &mut Vec<Profile>, concurrency: Option<usize>) -> CancellationToken {
+        list.retain(|p| self.waiting.contains(&p.id));
+        let cancel = self.cancel.child_token();
+        self.batches.push(Batch { ids: list.iter().map(|p| p.id.clone()).collect(), concurrency, cancel: cancel.clone() });
+        cancel
+    }
+
+    /// Counts a result, once for each server. Says whether the run still waited for it.
+    fn count(&mut self, id: &str) -> bool {
+        let waited = self.waiting.remove(id);
+        self.done += usize::from(waited);
+        waited
+    }
+}
+
+struct Batch {
+    ids: std::collections::HashSet<String>,
+    concurrency: Option<usize>,
+    cancel: CancellationToken,
 }
 
 struct NextTest {
@@ -211,6 +238,8 @@ pub struct Settings {
     pub switch_to_faster: bool,
     /// Look for WARP connections that work on each network on its own, and keep the WARP servers set to them.
     pub warp_scout: bool,
+    /// The country WARP comes out in, through a server there. Empty: the user's own.
+    pub warp_country: String,
     /// Real tests also move a little data each way through servers that answer, and fail those whose data stalls.
     pub check_flow: bool,
     /// A server that fails a real test is tried again with the TLS split and with F&F, and what works is kept for it
@@ -292,6 +321,7 @@ impl Default for Settings {
             retest_minutes: 15,
             switch_to_faster: false,
             warp_scout: true,
+            warp_country: String::new(),
             check_flow: true,
             try_splits: true,
             settings_rev: SETTINGS_REV,
@@ -337,6 +367,7 @@ pub(crate) fn check_settings(next: &mut Settings) -> Result<()> {
         next.connect_on_launch = "off".into();
     }
     next.switching.check();
+    next.warp_country = vpn_core::country::normal(&next.warp_country).unwrap_or_default();
     next.bypass = next.bypass.split([';', ',', '\n']).map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(";");
     let probe_ok = url::Url::parse(&next.probe_url).is_ok_and(|u| matches!(u.scheme(), "https" | "http") && u.host_str().is_some_and(|h| !h.is_empty()));
     if !probe_ok {
@@ -448,10 +479,21 @@ fn proxy_server_check(p: &Profile, service_version: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// What makes a server fail whatever the error says: an IPv6 address on a connection without IPv6, or a link that
+/// Said by a server that always goes through an entry server, once that one is removed.
+const ENTRY_GONE: &str = "Its entry server was removed, and it never connects without one. Pick another entry server, or none.";
+
+/// What makes a server fail whatever the error says: an entry server that is gone, an IPv6 address on a connection without IPv6, or a link that
 /// turns certificate checks off.
 fn known_reason(p: &Profile) -> Option<&'static str> {
-    if vpn_core::netenv::lacks_ipv6(&vpn_core::chain::dialled(p).address) { Some(vpn_core::netenv::NO_IPV6) } else { vpn_core::certpin::insecure_reason(p) }
+    unreachable_reason(p).or_else(|| vpn_core::certpin::insecure_reason(p))
+}
+
+/// The same for a server whose port can't even be reached.
+fn unreachable_reason(p: &Profile) -> Option<&'static str> {
+    if vpn_core::chain::entry_of(p).is_some_and(|e| vpn_core::chain::is_dead_end(&e)) {
+        return Some(ENTRY_GONE);
+    }
+    vpn_core::netenv::lacks_ipv6(&vpn_core::chain::dialled(p).address).then_some(vpn_core::netenv::NO_IPV6)
 }
 
 /// A failure with its likely cause named, when the server itself shows one.
@@ -725,6 +767,12 @@ const LINK_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
 /// How long one Status question to the service may take while the link is being checked.
 const LINK_ASK: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// The wait before a look at the service, and how long that look may take, given the time since the link dropped. A
+/// service that crashed took the kill switch's block with it, so the first looks come quickly.
+fn link_look(since: std::time::Duration) -> (std::time::Duration, std::time::Duration) {
+    if since < LINK_RETRY { (std::time::Duration::from_millis(200), std::time::Duration::from_secs(1)) } else { (LINK_RETRY, LINK_ASK) }
+}
+
 /// What the engine learned while its link to the service was down.
 #[derive(Debug, Clone, PartialEq)]
 enum LinkCheck {
@@ -779,6 +827,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("proxy_old_service", &[PROXY_OLD_SERVICE]),
     ("masque_old_service", &[MASQUE_OLD_SERVICE]),
     ("no_ipv6", &[vpn_core::netenv::NO_IPV6]),
+    ("warp_no_server", &["to reach WARP through"]),
     ("insecure_link", &["turns certificate checks off (insecure=1)"]),
     ("ovpn_auth_refused", &[vpn_svc::proto::OVPN_AUTH_REFUSED]),
     ("ovpn_refused_why", &[vpn_svc::proto::OVPN_REFUSED_WHY]),
@@ -792,6 +841,7 @@ const CAUSES: &[(&str, &[&str])] = &[
     ("ovpn_config", &["OpenVPN config isn't allowed", "This OpenVPN config can't be used"]),
     ("firewall_blocked", &[vpn_svc::proto::FIREWALL_BLOCKED]),
     ("port_taken", &["address already in use", "only one usage", "local port is already taken", "because another app (process"]),
+    ("entry_gone", &["Its entry server was removed"]),
     ("other_vpn", &["Another VPN ("]),
     ("service_stopped", &[SERVICE_GONE, "VPN-mode service closed the connection"]),
     ("service_missing", &["TunRay service", "needs TunRay installed"]),
@@ -864,12 +914,13 @@ fn shown_ms(results: &HashMap<String, Results>, id: &str, checked: u32) -> u32 {
     }
 }
 
-/// Each server's last test for picking a stand-in: Some(ms) passed, None failed, missing for the rest.
+/// Each server's last test for picking a stand-in: Some(ms) passed, with a delay that counts how reliable it was, None
+/// failed, missing for the rest.
 fn last_tests(results: &HashMap<String, Results>) -> HashMap<String, Option<u32>> {
     results
         .iter()
         .filter_map(|(id, r)| match &r.real {
-            Some(LastResult::Ok { ms }) => Some((id.clone(), Some(*ms))),
+            Some(LastResult::Ok { .. }) => Some((id.clone(), r.cost())),
             Some(LastResult::Failed { .. }) => Some((id.clone(), None)),
             _ => None,
         })
@@ -952,6 +1003,7 @@ const PROFILES: &str = "profiles.json";
 const RESULTS: &str = "results.json";
 const SETTINGS: &str = "settings.json";
 const SUBSCRIPTIONS: &str = "subscriptions.json";
+const GROUPS: &str = "groups.json";
 const LOCAL_AUTH: &str = "local-auth.json";
 const DEVICE_SECRET: &str = "device-id.json";
 const MAX_HOSTS: usize = 1000;
@@ -1001,8 +1053,9 @@ const MAX_NAMES: usize = 4096;
 
 /// Xray logs this for every connection an app rule checks when Windows won't say which app opened it, such as one of
 /// a protected system process ("Access is denied"). The reason is in Windows' language, so only the start is matched.
+/// It was "Unables to find" before Xray 26.12.31.
 fn process_unknown(line: &str) -> bool {
-    line.contains("Unables to find local process name")
+    line.contains("to find local process name")
 }
 
 /// One such line per ten minutes is kept. The rest would bury the log.
@@ -1044,24 +1097,16 @@ fn log_level(line: &str) -> &'static str {
 }
 
 impl Inner {
-    /// `p` with its subscription's entry server in front, ready for a core. Never saved.
-    fn with_entry(&self, p: &Profile) -> Profile {
-        let entry = self.subs.iter().find(|s| s.name == p.group).and_then(|s| s.entry.as_deref()).and_then(|id| self.profiles.iter().find(|x| x.id == id));
-        match entry {
-            Some(e) => vpn_core::chain::attach(p, e),
-            None => p.clone(),
-        }
-    }
-
     /// `p` as a core gets it: dialled the way a test found working on this network, if it needed one, then behind its
     /// entry server.
     fn ready(&self, p: &Profile) -> Profile {
-        let step = self.results.get(&p.id).and_then(|r| r.split).filter(|_| self.settings.try_splits);
+        let step = self.results.get(&p.id).and_then(|r| r.split);
         // A link that changed since, say one that now brings its own splits, no longer takes the kept step.
-        match step.filter(|s| vpn_core::antifilter::Step::ladder(&self.with_entry(p), &shaping(&self.settings)).contains(s)) {
-            Some(step) => self.with_entry(&step.apply(p)),
+        let p = match step.filter(|s| self.steps(p, &shaping(&self.settings)).contains(s)) {
+            Some(step) => self.by(step, p),
             None => self.with_entry(p),
-        }
+        };
+        vpn_core::dns_route::server::with_resolvers(&p, &self.resolvers)
     }
 
     /// On Windows, VPN mode's kill switch lets only the service and the cores out, so this process's decoy relay can't
@@ -1070,22 +1115,13 @@ impl Inner {
         cfg!(windows) && self.vpn.is_some() && self.settings.kill_switch
     }
 
-    /// Clears entries whose server is gone, after a subscription update replaced its servers.
-    fn prune_entries(&mut self) {
-        let ids: std::collections::HashSet<&str> = self.profiles.iter().map(|p| p.id.as_str()).collect();
-        let gone: Vec<String> = self.subs.iter().filter_map(|s| s.entry.clone()).filter(|e| !ids.contains(e.as_str())).collect();
-        for id in gone {
-            self.entry_moved(&id, None);
-        }
-    }
-
     /// The failed servers a removal takes. `after_test` is the same as for `remove_failed_where`.
     fn removable<'a>(&'a self, after_test: Option<&'a std::collections::HashSet<String>>) -> impl Iterator<Item = &'a Profile> {
         let live = self.session.as_ref().map(|s| &s.profile.id).or_else(|| self.vpn.as_ref().map(|(p, _)| &p.id));
         self.profiles.iter().filter(move |p| {
             Some(&p.id) != live
                 && after_test.is_none_or(|ids| ids.contains(&p.id))
-                // A subscription's entry server stays: removing it would change where those servers go.
+                // An entry server stays: removing it would change where those servers go.
                 && !self.is_entry(&p.id)
                 && match self.results.get(&p.id).and_then(|r| r.real.as_ref()) {
                     Some(LastResult::Failed { reason }) => after_test.is_none() || cause_of(reason) != Some("server_dns"),
@@ -1109,17 +1145,6 @@ impl Inner {
         t.total += again.len();
         Some((again, t.passed.clone()))
     }
-
-    fn is_entry(&self, id: &str) -> bool {
-        self.subs.iter().any(|s| s.entry.as_deref() == Some(id))
-    }
-
-    /// Points entries at a server's new id, or clears them when it's gone.
-    fn entry_moved(&mut self, old: &str, new: Option<&str>) {
-        for s in self.subs.iter_mut().filter(|s| s.entry.as_deref() == Some(old)) {
-            s.entry = new.map(str::to_string);
-        }
-    }
 }
 
 /// Decoys on macOS need root, so the engine dials through the service's relay. An older service has none to give.
@@ -1133,20 +1158,41 @@ async fn borrow_relay(link: Option<&crate::vpnsvc::SvcLink>) {
 }
 
 mod app_update;
+mod comeback;
+mod crashes;
+mod entries;
+#[cfg(test)]
+mod entries_test;
 mod exit;
 #[cfg(test)]
 mod failover_test;
 mod fallback;
+mod groups;
 mod home;
+mod learning;
 mod net_results;
+mod over_dns;
+mod patience;
 #[cfg(test)]
 mod speed_of_tests;
 mod switching;
+mod takeover;
+mod udp;
+mod warp_country;
 mod warp_ip;
 mod warp_scout;
 mod warp_setup;
+mod ways;
+#[cfg(test)]
+mod ways_test;
 
 struct Inner {
+    /// When servers behind a DNS tunnel last got their turn.
+    dns_tried: Option<std::time::Instant>,
+    /// The resolvers of the network this PC is on, for servers behind a DNS tunnel.
+    resolvers: Vec<std::net::IpAddr>,
+    /// What points at a network that drops all UDP.
+    udp: udp::Udp,
     /// A server picked while another connect was running. The latest pick wins.
     queued: Option<String>,
     /// The queued server goes again even if it's the live one (a mode switch made during a connect).
@@ -1165,6 +1211,10 @@ struct Inner {
     /// Set when the last connect attempt kept the old session because the new one failed.
     recover_failed_open: bool,
     subs: Vec<Subscription>,
+    /// Groups made by hand. They stay when they are empty.
+    groups: Vec<String>,
+    /// The same as `Daemon::countries`, for building a server's way out.
+    known_countries: Arc<std::sync::Mutex<switching::Countries>>,
     updating: std::collections::HashSet<String>,
     /// Subscriptions whose provider had no servers to give at the last try.
     waiting_subs: std::collections::HashSet<String>,
@@ -1192,6 +1242,8 @@ pub struct Daemon {
     device_secret: std::sync::OnceLock<String>,
     /// Saves still on their way to the disk, for the engine to wait for before it ends.
     queued_saves: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    /// When the user turned VPN mode on, until a start has used it.
+    takeover: std::sync::Mutex<Option<std::time::Instant>>,
     /// Woken on every state change, so a queued pick starts as soon as the current connect ends.
     queue_kick: tokio::sync::Notify,
     /// Rules changed while a connect ran, so they go into the new connection once it's up.
@@ -1202,6 +1254,9 @@ pub struct Daemon {
     moved_to_vpn: std::sync::atomic::AtomicBool,
     /// Bumped by every connect and disconnect, so an overtaken connect throws its result away instead of reconnecting.
     conn_gen: std::sync::atomic::AtomicU64,
+    /// How often the user disconnected, so a recovery that was still running neither connects again nor says that the
+    /// server is down.
+    stops: std::sync::atomic::AtomicU64,
     /// Ends the connect that's running when the user cancels it, instead of letting it finish and then undoing it.
     connecting: std::sync::Mutex<CancellationToken>,
     /// True while a connect runs, so a test running at the same time holds new probes back.
@@ -1234,6 +1289,15 @@ pub struct Daemon {
     blocked: std::sync::atomic::AtomicBool,
     /// The step the service's start has reached, as its last status said.
     start_stage: std::sync::Mutex<Option<StartStage>>,
+    /// What trying the ways past filters found for the last connect that needed them.
+    past: std::sync::Mutex<ways::Past>,
+    /// The tries to connect again after Xray kept stopping.
+    crashes: std::sync::Mutex<crashes::Crashes>,
+    patience: std::sync::Mutex<patience::Patience>,
+    /// What the next engine has to know if this one crashes.
+    was_on: std::sync::Mutex<comeback::WasOn>,
+    /// The connect generation TunRay stopped trying at, plus one.
+    gave_up_at: std::sync::atomic::AtomicU64,
     /// The loop starting VPN mode again in the background, so only one does it.
     vpn_retry: std::sync::Mutex<Option<Arc<VpnRetry>>>,
     /// VPN mode ran with the kill switch since the user last connected from off. Only then does a failed start under
@@ -1285,12 +1349,14 @@ pub struct Daemon {
     ticks: std::sync::atomic::AtomicU64,
     /// Health checks missed in a row.
     misses: std::sync::atomic::AtomicU32,
+    /// Counts the time in VPN mode without an answer from any server.
+    silent: std::sync::Mutex<Option<tokio_util::sync::CancellationToken>>,
     /// Stand-ins that didn't answer since the live server stopped, so the next round tries others.
     tried: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The group a recovery left, to go back to when it answers again.
     home: std::sync::Mutex<home::Home>,
     /// The countries of servers and of the user, for the switching rules.
-    countries: std::sync::Mutex<switching::Countries>,
+    countries: Arc<std::sync::Mutex<switching::Countries>>,
     /// The server TunRay moved to or picked on its own. Any other live server is the user's pick.
     auto: std::sync::Mutex<Option<switching::Auto>>,
     /// When to read the user's own country next. None is now.
@@ -1402,6 +1468,42 @@ struct Way<'a> {
     knocks: bool,
 }
 
+/// Servers that passed a test, asked again while the ones that failed get their second try. One Xray stays up for it,
+/// since starting one for each check leaves gaps on a busy PC that a short outage fits into.
+struct Passed {
+    watch: Option<tester::Watch>,
+    /// Asked only when no other server passed.
+    ovpn: Vec<Profile>,
+    opts: TestOptions,
+}
+
+impl Passed {
+    /// Whether one of them answers within `limit`.
+    async fn answer(&self, limit: std::time::Duration) -> bool {
+        if let Some(w) = &self.watch {
+            return w.answers(&self.opts.probe_url, limit).await;
+        }
+        let mut any = false;
+        let opts = TestOptions { timeout: limit, ..self.opts.clone() };
+        tester::reach_openvpn_all(&self.ovpn, &opts, &CancellationToken::new(), |r| any |= matches!(r.outcome, Outcome::Ok { .. })).await;
+        any
+    }
+
+    /// False once none of them answers before `over`: the internet can go a second time and be back before the test ends.
+    async fn keeps_answering(&self, over: &CancellationToken) -> bool {
+        while !over.is_cancelled() {
+            if !self.answer(self.opts.timeout).await {
+                return false;
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(std::time::Duration::from_millis(500)) => {}
+                _ = over.cancelled() => {}
+            }
+        }
+        true
+    }
+}
+
 impl Daemon {
     pub fn new(data: PathBuf, cores: CoreStore) -> Arc<Self> {
         let store = crate::store::Store::new(data.clone());
@@ -1436,8 +1538,10 @@ impl Daemon {
         settings.fit_platform();
         let mut subs: Vec<Subscription> = store.load(SUBSCRIPTIONS, &mut unreadable).unwrap_or_default();
         subs::split_same_names(&mut subs);
+        let groups = store.load(GROUPS, &mut unreadable).unwrap_or_default();
         let scout = store.load(crate::scout::FILE, &mut unreadable).unwrap_or_default();
         let countries: switching::Countries = store.load(switching::FILE, &mut unreadable).unwrap_or_default();
+        let countries = Arc::new(std::sync::Mutex::new(countries.with_zone()));
         let net_results = store.load(net_results::FILE, &mut unreadable).unwrap_or_default();
         let net_salt = store.load::<String>(crate::scout::SALT_FILE, &mut unreadable).unwrap_or_else(|| {
             let s = vpn_core::netenv::new_salt();
@@ -1456,6 +1560,7 @@ impl Daemon {
         let daemon = Arc::new(Self {
             device_secret: Default::default(),
             queued_saves: Default::default(),
+            takeover: Default::default(),
             warp_scan: Default::default(),
             warp_ips: Default::default(),
             exit: Default::default(),
@@ -1476,6 +1581,9 @@ impl Daemon {
             hold_tests: tokio::sync::watch::channel(false).0,
             clean_scan: std::sync::Mutex::new(None),
             inner: Mutex::new(Inner {
+                udp: udp::Udp::default(),
+                dns_tried: None,
+                resolvers: Vec::new(),
                 queued: None,
                 queued_reopen: false,
                 profiles,
@@ -1491,6 +1599,8 @@ impl Daemon {
                 settings,
                 recover_failed_open: false,
                 subs,
+                groups,
+                known_countries: countries.clone(),
                 updating: Default::default(),
                 waiting_subs: Default::default(),
                 creds,
@@ -1519,6 +1629,12 @@ impl Daemon {
             link_watch: Default::default(),
             blocked: Default::default(),
             start_stage: Default::default(),
+            stops: Default::default(),
+            crashes: Default::default(),
+            patience: Default::default(),
+            was_on: Default::default(),
+            gave_up_at: Default::default(),
+            past: Default::default(),
             vpn_retry: Default::default(),
             live_under_block: Default::default(),
             keep_vpn: Default::default(),
@@ -1546,9 +1662,10 @@ impl Daemon {
             stall: Default::default(),
             ticks: Default::default(),
             misses: Default::default(),
+            silent: Default::default(),
             tried: Default::default(),
             home: Default::default(),
-            countries: std::sync::Mutex::new(countries.with_zone()),
+            countries,
             auto: Default::default(),
             home_due: Default::default(),
             left_at: Default::default(),
@@ -1602,6 +1719,8 @@ impl Daemon {
             return None;
         }
         let cause = cause_of(&detail).map(str::to_string);
+        let past = if matches!(kind, "connect_failed" | "switch_failed" | "vpn_failed") { self.past() } else { Default::default() };
+        let tried_ways = past.tried;
         let amount = (kind == "server_down").then(|| self.left_out.load(std::sync::atomic::Ordering::SeqCst) as u64).filter(|n| *n > 0);
         // While the kill switch blocks traffic, a direct check of the network can only fail, and would blame the network.
         // A link with insecure=1 fails on the certificate whatever the network does, and a server whose lookups failed
@@ -1619,13 +1738,18 @@ impl Daemon {
                 amount,
                 cause,
                 other_vpn: None,
+                tried_ways,
             });
             return None;
         }
-        let me = self.clone();
+        let (me, stops) = (self.clone(), self.stops());
         Some(tokio::spawn(async move {
             let probe = me.inner.lock().await.settings.probe_url.clone();
-            let d = crate::diagnose::run(&probe).await;
+            let d = crate::diagnose::run(&probe).await.with_heard(past.heard.is_some());
+            // The user has disconnected since, so it's no longer news.
+            if me.stops() != stops {
+                return d;
+            }
             me.push_log("error", "app", format!("{title}: {detail} (direct check: {})", d.code()));
             let _ = me.events.send(Event::Notice {
                 level: "error".into(),
@@ -1638,6 +1762,7 @@ impl Daemon {
                 amount,
                 cause,
                 other_vpn: None,
+                tried_ways,
             });
             d
         }))
@@ -1662,6 +1787,7 @@ impl Daemon {
             amount: None,
             cause: Some("other_vpn".into()),
             other_vpn: Some(vpn.to_string()),
+            tried_ways: false,
         });
     }
 
@@ -1696,6 +1822,7 @@ impl Daemon {
             amount: None,
             cause: cause.map(str::to_string),
             other_vpn: None,
+            tried_ways: false,
         });
     }
 
@@ -1714,6 +1841,7 @@ impl Daemon {
             RESULTS => serde_json::to_vec(&inner.results),
             SETTINGS => serde_json::to_vec_pretty(&Settings { system_proxy: inner.want_system_proxy, ..inner.settings.clone() }),
             SUBSCRIPTIONS => serde_json::to_vec_pretty(&inner.subs),
+            GROUPS => serde_json::to_vec(&inner.groups),
             _ => return None,
         }
         .ok()
@@ -1806,7 +1934,7 @@ impl Daemon {
                     name: p.name.clone(),
                     group: if p.group.is_empty() { "Imported".into() } else { p.group.clone() },
                     protocol: p.protocol.name().into(),
-                    transport: p.transport.name().into(),
+                    transport: if vpn_core::dns_route::server::asked(p) { "DNS" } else { p.transport.name() }.into(),
                     security: p.security.name().into(),
                     port: p.port,
                     ping: r.ping,
@@ -1818,7 +1946,7 @@ impl Daemon {
                     has_auth: matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { auth: Some(_), .. }),
                     speed: r.speed,
                     speed_at: r.speed_at,
-                    split: r.split.filter(|_| inner.settings.try_splits).map(|s| s.code().into()),
+                    split: r.split.filter(|s| inner.settings.try_splits && *s != vpn_core::antifilter::Step::Entry).map(|s| s.code().into()),
                     hops_ports: vpn_core::antifilter::hops_ports(p),
                     can_pin: vpn_core::certpin::can_pin(p),
                     pinned: vpn_core::certpin::user_pinned(p),
@@ -1834,10 +1962,14 @@ impl Daemon {
                         second: o.second,
                         port: o.port,
                         address: o.address,
+                        through: inner.warp_country().and_then(|_| vpn_core::chain::entry_of(&inner.with_entry(p))).filter(|e| !vpn_core::chain::is_dead_end(e)).map(|e| e.name),
                     }),
                     country: judge.read(p),
+                    steady: r.steady,
                     address: vpn_core::warp::Options::of(p).is_none().then(|| p.address.clone()),
                     by_hand: !judge.likely(p),
+                    entry: inner.entry_view(p),
+                    through_entry: inner.through_entry(p),
                 }
             })
             .collect();
@@ -1857,7 +1989,8 @@ impl Daemon {
                 vpn_mode: inner.settings.vpn_mode,
                 vpn_service: inner.vpn_service.into(),
                 blocked: self.blocked.load(std::sync::atomic::Ordering::SeqCst),
-                retrying: inner.phase != ConnPhase::On && self.retrying(),
+                retrying: inner.phase != ConnPhase::On && (self.retrying() || self.retrying_after_crashes()),
+                gave_up: self.gave_up(inner),
                 traffic: self.traffic.lock().ok().and_then(|t| t.1),
                 exit: (inner.phase == ConnPhase::On).then(|| self.exit_view(s.map(|s| s.profile.id.as_str()).or_else(|| inner.vpn.as_ref().map(|v| v.0.id.as_str())))).flatten(),
                 stage: (inner.phase == ConnPhase::Connecting).then(|| *self.start_stage.lock().unwrap_or_else(|e| e.into_inner())).flatten(),
@@ -1866,7 +1999,19 @@ impl Daemon {
             warp_scan: self.warp_scan_view(),
             scout: self.scout_view(),
             home_country: self.home_country(inner),
-            testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at, background: t.background.is_some() }),
+            best: self.first_pick(inner, &judge),
+            no_udp: inner.udp_gone(),
+            only_udp: inner.udp_gone() && inner.profiles.iter().all(|p| udp::needs_udp(&inner.ready(p))),
+            warp_country: inner.warp_country().map(String::from),
+            testing: inner.testing.as_ref().map(|t| TestingView {
+                kind: t.kind.clone(),
+                done: t.done,
+                total: t.total,
+                started_at: t.started_at,
+                background: t.background.is_some(),
+                groups: t.by_group(&inner.profiles),
+            }),
+            groups: inner.groups.clone(),
             core: self.core_view(),
             conflicts: inner.conflicts.clone(),
             health: self.health.lock().map(|h| h.iter().cloned().collect()).unwrap_or_default(),
@@ -1943,6 +2088,9 @@ impl Daemon {
             && inner.updating.is_empty()
             && !self.speed_current.load(std::sync::atomic::Ordering::SeqCst)
             && !(self.vpn_retry().is_some() && self.owes_vpn(&inner))
+            && !self.retrying_after_crashes()
+            // The block would end with the engine.
+            && !(self.gave_up(&inner) && self.blocked.load(std::sync::atomic::Ordering::SeqCst))
     }
 
     pub async fn snapshot(&self) -> Snapshot {
@@ -1971,7 +2119,7 @@ impl Daemon {
         self.queue_kick.notify_one();
     }
 
-    pub async fn import(self: &Arc<Self>, source: ImportSource) -> Result<ImportSummary> {
+    pub async fn import(self: &Arc<Self>, source: ImportSource, group: Option<String>) -> Result<ImportSummary> {
         let report: ImportReport = match source {
             ImportSource::Text { text } => import_text(&text),
             ImportSource::File { name, base64, siblings } => {
@@ -2000,8 +2148,8 @@ impl Daemon {
                         }
                         None => {
                             let name = match name.map(|n| vpn_core::parse::clean_name(&n)).filter(|n| !n.is_empty()) {
-                                Some(n) => vpn_core::apps::free_name(&n, |n| inner.subs.iter().any(|s| s.name == n)),
-                                None => subs::name_for(&url, &inner.subs),
+                                Some(n) => vpn_core::apps::free_name(&n, |n| inner.subs.iter().any(|s| s.name == n) || inner.made_group(n)),
+                                None => vpn_core::apps::free_name(&subs::name_for(&url, &inner.subs), |n| inner.subs.iter().any(|s| s.name == n) || inner.made_group(n)),
                             };
                             let id = format!("s{:x}", now_ms());
                             inner.subs.push(Subscription { device_id, ..Subscription::new(id.clone(), name, url.clone()) });
@@ -2052,7 +2200,12 @@ impl Daemon {
             }
         }
         let mut inner = self.inner.lock().await;
+        let into = group.map(|g| inner.group_for(&g)).transpose()?;
         let new_subs = add_subs(&mut inner.subs, &mut report);
+        if let Some(g) = &into {
+            let subs = &inner.subs;
+            report.profiles.iter_mut().filter(|p| !subs.iter().any(|s| s.name == p.group)).for_each(|p| p.group = g.clone());
+        }
         let mut added = 0;
         let ids: Vec<String> = report.profiles.iter().map(|p| p.id.clone()).collect();
         let mut counts: HashMap<String, usize> = HashMap::new();
@@ -2071,6 +2224,9 @@ impl Daemon {
             }
         }
         self.persist(&inner);
+        if into.is_some() {
+            self.persist_in(&inner, &[GROUPS]);
+        }
         // An address pasted among links brings no servers of its own yet.
         let fresh: Vec<String> =
             inner.subs.iter().filter(|s| s.updated_at.is_none() && report.subscriptions.iter().any(|(_, u)| *u == s.url) && !counts.contains_key(&s.name)).map(|s| s.id.clone()).collect();
@@ -2119,13 +2275,15 @@ impl Daemon {
             self.disconnect().await?;
         }
         let mut inner = self.inner.lock().await;
+        let names: HashMap<String, String> = inner.profiles.iter().filter(|p| ids.contains(&p.id)).map(|p| (p.id.clone(), p.name.clone())).collect();
         inner.profiles.retain(|p| !ids.contains(&p.id));
         inner.results.retain(|k, _| !ids.contains(k));
-        for id in &ids {
-            inner.entry_moved(id, None);
-        }
+        let lost: Vec<_> = ids.iter().map(|id| (names.get(id).cloned(), inner.entry_moved(id, None))).collect();
         self.persist(&inner);
         drop(inner);
+        for (name, l) in lost {
+            self.tell_bereft(name, &l);
+        }
         self.broadcast_state().await;
         Ok(())
     }
@@ -2209,16 +2367,19 @@ impl Daemon {
             let mut ok = 0usize;
             let mut failed = None;
             self.unsaved_failures.store(0, std::sync::atomic::Ordering::SeqCst);
-            let batch = |list: Vec<Profile>, concurrency: Option<usize>| {
-                let (me, kind, cancel) = (self.clone(), kind.clone(), cancel.clone());
-                async move { me.test_batch(&list, &kind, concurrency, &cancel).await }
+            let batch = |list: Vec<Profile>, concurrency: Option<usize>, cancel: CancellationToken| {
+                let (me, kind) = (self.clone(), kind.clone());
+                async move { if list.is_empty() { (0, None) } else { me.test_batch(&list, &kind, concurrency, &cancel).await } }
             };
             let began = now_ms();
             let line = self.watch_line();
-            let joined = self.inner.lock().await.testing.as_ref().map(|t| t.joined.clone()).unwrap_or_default();
+            let (joined, first) = match self.inner.lock().await.testing.as_mut() {
+                Some(t) => (t.joined.clone(), t.start_batch(&mut profiles, concurrency)),
+                None => Default::default(),
+            };
             // Each on its own task: a batch in line for the lock taken below has to go on by itself.
             let mut batches = tokio::task::JoinSet::new();
-            batches.spawn(batch(profiles, concurrency));
+            batches.spawn(batch(profiles, concurrency, first));
             let mut inner = loop {
                 tokio::select! {
                     Some(done) = batches.join_next() => {
@@ -2230,8 +2391,9 @@ impl Daemon {
                 }
                 let mut inner = self.inner.lock().await;
                 if let Some(t) = inner.testing.as_mut().filter(|_| !cancel.is_cancelled() && (kind != TestKind::Speed || batches.is_empty())) {
-                    for (list, c) in std::mem::take(&mut t.queue) {
-                        batches.spawn(batch(list, c));
+                    for (mut list, c) in std::mem::take(&mut t.queue) {
+                        let stop = t.start_batch(&mut list, c);
+                        batches.spawn(batch(list, c, stop));
                     }
                 }
                 if !batches.is_empty() {
@@ -2241,20 +2403,38 @@ impl Daemon {
                 // The lock is kept, so nothing can join a run that is about to end.
                 let Some((again, passed)) = again else { break inner };
                 drop(inner);
-                let (me, cancel, again) = (self.clone(), cancel.clone(), batch(again, concurrency));
+                let (me, cancel, again) = (self.clone(), cancel.clone(), batch(again, concurrency, cancel.clone()));
                 batches.spawn(async move {
                     me.broadcast_state().await;
-                    let answers = tokio::select! {
-                        a = me.still_answers(&passed) => a,
+                    let watch = tokio::select! {
+                        w = me.watch_passed(&passed) => w,
                         _ = cancel.cancelled() => return (0, None),
                     };
-                    if answers {
-                        return again.await;
+                    let (mut done, mut lost) = ((0, None), true);
+                    if let Some(watch) = watch {
+                        let over = CancellationToken::new();
+                        let second = async {
+                            let done = again.await;
+                            over.cancel();
+                            done
+                        };
+                        let kept_up = async {
+                            tokio::select! {
+                                up = watch.keeps_answering(&over) => up,
+                                _ = cancel.cancelled() => true,
+                            }
+                        };
+                        let up;
+                        (done, up) = tokio::join!(second, kept_up);
+                        lost = !up;
+                    }
+                    if !lost {
+                        return done;
                     }
                     if let Some(t) = me.inner.lock().await.testing.as_mut() {
                         t.net_lost = true;
                     }
-                    (0, None)
+                    done
                 });
             };
             let (total, next, background, failures, passed, net_lost, paused) = {
@@ -2306,6 +2486,7 @@ impl Daemon {
                     amount: Some(unsaved as _),
                     cause: None,
                     other_vpn: None,
+                    tried_ways: false,
                 });
             }
             let auto = self.inner.lock().await.settings.remove_failed_after_test;
@@ -2332,23 +2513,32 @@ impl Daemon {
         }
     }
 
+    /// The last few servers that passed in this run, OpenVPN ones apart, and how to ask them. `quick` picks the fastest
+    /// ones and waits less, to notice an outage of a few seconds.
+    async fn passed_servers(&self, passed: &[String], quick: bool) -> (Vec<Profile>, Vec<Profile>, TestOptions) {
+        let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
+        let inner = self.inner.lock().await;
+        let mut there: Vec<&Profile> = passed.iter().rev().filter_map(|id| inner.profiles.iter().find(|p| p.id == *id)).collect();
+        let mut timeout = std::time::Duration::from_secs(inner.settings.test_timeout_secs);
+        if quick {
+            let delay = |p: &Profile| match inner.results.get(&p.id).and_then(|r| r.real.as_ref()) {
+                Some(LastResult::Ok { ms }) => u64::from(*ms),
+                _ => u64::MAX,
+            };
+            there.sort_by_key(|p| delay(p));
+            // Each request also pays for the handshakes, so a slow server gets longer.
+            let wait = there.first().map_or(0, |p| delay(p)).saturating_mul(5).max(3000);
+            timeout = timeout.min(std::time::Duration::from_millis(wait));
+        }
+        let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = there.into_iter().take(3).map(|p| inner.ready(p)).partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
+        let opts = TestOptions { timeout, probe_url: inner.settings.probe_url.clone(), interface, shaping: shaping(&inner.settings), ..TestOptions::default() };
+        (ovpn, xray, opts)
+    }
+
     /// Whether one of the servers that passed in this run still answers. When a router loses its internet partway
     /// through, this computer still has a network, and working servers fail along with the dead ones.
     async fn still_answers(&self, passed: &[String]) -> bool {
-        let interface = tokio::task::spawn_blocking(|| vpn_core::netenv::adapters().ok().and_then(|a| vpn_core::netenv::physical_adapter(&a))).await.ok().flatten();
-        let (ovpn, xray, opts) = {
-            let inner = self.inner.lock().await;
-            let latest: Vec<Profile> = passed.iter().rev().filter_map(|id| inner.profiles.iter().find(|p| p.id == *id)).take(3).map(|p| inner.ready(p)).collect();
-            let (ovpn, xray): (Vec<Profile>, Vec<Profile>) = latest.into_iter().partition(|p| matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }));
-            let opts = TestOptions {
-                timeout: std::time::Duration::from_secs(inner.settings.test_timeout_secs),
-                probe_url: inner.settings.probe_url.clone(),
-                interface,
-                shaping: shaping(&inner.settings),
-                ..TestOptions::default()
-            };
-            (ovpn, xray, opts)
-        };
+        let (ovpn, xray, opts) = self.passed_servers(passed, false).await;
         let cancel = CancellationToken::new();
         let answered = std::sync::atomic::AtomicBool::new(false);
         let note = |r: &tester::TestResult| {
@@ -2364,6 +2554,25 @@ impl Daemon {
         };
         tokio::join!(with_xray, tester::reach_openvpn_all(&ovpn, &opts, &cancel, note));
         answered.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Readies the fastest servers that passed to be asked again and again. None when none of them answers now.
+    async fn watch_passed(&self, passed: &[String]) -> Option<Passed> {
+        let (ovpn, xray, opts) = self.passed_servers(passed, true).await;
+        let full = std::time::Duration::from_secs(self.inner.lock().await.settings.test_timeout_secs);
+        let mut now = Passed { watch: None, ovpn, opts };
+        if let (false, Ok((_, bin))) = (xray.is_empty(), self.cores.active_binary()) {
+            // Around another VPN first, then through it, as tests do.
+            let around = now.opts.interface.clone();
+            for iface in [around.as_deref(), None].into_iter().skip(usize::from(around.is_none())) {
+                now.watch = tester::Watch::start(&bin, &xray, &now.opts, iface).await.ok().flatten();
+                if now.watch.is_some() && now.answer(full).await {
+                    return Some(now);
+                }
+            }
+            now.watch = None;
+        }
+        now.answer(full).await.then_some(now)
     }
 
     async fn test_batch(self: &Arc<Self>, profiles: &[Profile], kind: &TestKind, concurrency: Option<usize>, cancel: &CancellationToken) -> (usize, Option<anyhow::Error>) {
@@ -2383,7 +2592,7 @@ impl Daemon {
                     shaping(&inner.settings),
                     inner.settings.vpn_mode,
                     inner.settings.check_flow,
-                    inner.settings.try_splits,
+                    inner.settings.try_splits || profiles.iter().any(|p| vpn_core::chain::own(p).is_some()),
                     self.country_url(&inner),
                 ),
                 fresh,
@@ -2410,6 +2619,7 @@ impl Daemon {
             country: test_cfg.7,
             eager: false,
             shared: turns,
+            heard: None,
         };
         let in_vpn = self.in_vpn().await;
         let knocks = !around && !in_vpn && !self.blocked.load(std::sync::atomic::Ordering::SeqCst);
@@ -2441,7 +2651,7 @@ impl Daemon {
             let (laddered, plain): (Vec<Profile>, Vec<Profile>) = match bin {
                 Ok(_) if ladder && *kind == TestKind::Real => {
                     let inner = self.inner.lock().await;
-                    again.into_iter().partition(|p| !vpn_core::antifilter::Step::ladder(&inner.with_entry(p), &calm.shaping).is_empty())
+                    again.into_iter().partition(|p| !inner.steps(p, &calm.shaping).is_empty())
                 }
                 _ => (Vec::new(), again),
             };
@@ -2498,9 +2708,9 @@ impl Daemon {
             if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != before && self.in_vpn().await {
                 open.extend(closed.drain(..).map(|(p, _)| p));
             }
-            // A decoy goes to another address for some servers, so a closed port doesn't settle those.
+            // A decoy or an entry server goes to another address, so a closed port doesn't settle those.
             let (hidden, closed): (Vec<_>, Vec<_>) = {
-                let past = futures::future::join_all(closed.iter().map(|(p, _)| async { ladder && bin.is_ok() && vpn_core::decoy::goes_past(p).await })).await;
+                let past = futures::future::join_all(closed.iter().map(|(p, _)| async { ladder && bin.is_ok() && (vpn_core::chain::own(p).is_some() || vpn_core::decoy::goes_past(p).await) })).await;
                 let (a, b): (Vec<_>, Vec<_>) = closed.into_iter().zip(past).partition(|(_, past)| *past);
                 (a.into_iter().map(|(c, _)| c).collect(), b.into_iter().map(|(c, _)| c).collect())
             };
@@ -2515,7 +2725,7 @@ impl Daemon {
         (a + b, first.or(second))
     }
 
-    /// Tries servers whose port stayed closed with a decoy, and returns how many work so.
+    /// Tries servers whose port stayed closed with a decoy and through their entry server, and returns how many work so.
     async fn test_hidden(self: &Arc<Self>, hidden: Vec<(Profile, String)>, opts: &TestOptions, way: &Way<'_>) -> usize {
         let Way { bin, cancel, around, .. } = *way;
         let Ok(bin) = bin else { return 0 };
@@ -2535,8 +2745,7 @@ impl Daemon {
     /// Servers whose port stayed closed.
     async fn record_closed(&self, closed: Vec<(Profile, String)>, around: bool) {
         for (p, reason) in closed {
-            let no_ipv6 = vpn_core::netenv::lacks_ipv6(&vpn_core::chain::dialled(&p).address);
-            let reason = if no_ipv6 { vpn_core::netenv::NO_IPV6.to_string() } else { reason };
+            let reason = unreachable_reason(&p).map_or(reason, str::to_string);
             self.record_test(tester::TestResult { id: p.id, outcome: Outcome::Failed { reason }, via_vpn: false, country: None }, &TestKind::Real, around).await;
         }
     }
@@ -2558,7 +2767,7 @@ impl Daemon {
         let opts = TestOptions { eager: true, ..opts.clone() };
         let laddered: std::collections::HashSet<String> = if ladder {
             let inner = self.inner.lock().await;
-            profiles.iter().filter(|p| !vpn_core::antifilter::Step::ladder(&inner.with_entry(p), &opts.shaping).is_empty()).map(|p| p.id.clone()).collect()
+            profiles.iter().filter(|p| !inner.steps(p, &opts.shaping).is_empty()).map(|p| p.id.clone()).collect()
         } else {
             Default::default()
         };
@@ -2604,7 +2813,7 @@ impl Daemon {
             });
             let entered: Vec<Profile> = order.into_iter().map(|p| inner.with_entry(p)).collect();
             // Failures of these wait for the tries with each split. The others are recorded at once.
-            let laddered: std::collections::HashSet<String> = entered.iter().filter(|p| ladder && !vpn_core::antifilter::Step::ladder(p, &opts.shaping).is_empty()).map(|p| p.id.clone()).collect();
+            let laddered: std::collections::HashSet<String> = entered.iter().filter(|p| ladder && !inner.steps(p, &opts.shaping).is_empty()).map(|p| p.id.clone()).collect();
             (entered, Arc::new(laddered))
         };
         let (tx, mut knocked) = mpsc::unbounded_channel();
@@ -2620,8 +2829,10 @@ impl Daemon {
         // On its own: the loop below must never wait for the state, as a wave it isn't running then may be next in line.
         let recording = async {
             let told = futures::stream::poll_fn(|cx| closed.poll_recv(cx));
-            // A decoy goes to another address for some servers, so a closed port doesn't settle those.
-            let mut told = std::pin::pin!(told.map(|(p, reason)| async move { (ladder && bin.is_ok() && vpn_core::decoy::goes_past(&p).await, (p, reason)) }).buffer_unordered(PORTS));
+            // A decoy or an entry server goes to another address, so a closed port doesn't settle those.
+            let mut told = std::pin::pin!(
+                told.map(|(p, reason)| async move { (ladder && bin.is_ok() && (vpn_core::chain::own(&p).is_some() || vpn_core::decoy::goes_past(&p).await), (p, reason)) }).buffer_unordered(PORTS)
+            );
             let mut hidden = Vec::new();
             while let Some((past, c)) = told.next().await {
                 if past {
@@ -2717,9 +2928,9 @@ impl Daemon {
         let ways: Vec<(Option<Step>, Vec<Profile>)> = {
             let inner = self.inner.lock().await;
             let mut ways = if tries != Tries::AsIsAndSteps { vec![] } else { vec![(None, profiles.iter().map(|p| inner.with_entry(p)).collect::<Vec<_>>())] };
-            let steps: &[Step] = if tries == Tries::Decoy { &[Step::Decoy] } else { &[Step::Split, Step::Ff, Step::Decoy] };
+            let steps: &[Step] = if tries == Tries::Decoy { &[Step::Decoy, Step::Entry] } else { &[Step::Split, Step::Ff, Step::Decoy, Step::Entry] };
             for step in steps.iter().copied().filter(|s| *s != Step::Decoy || !inner.decoy_barred()) {
-                let list: Vec<Profile> = profiles.iter().filter(|p| Step::ladder(&inner.with_entry(p), &opts.shaping).contains(&step)).map(|p| inner.with_entry(&step.apply(p))).collect();
+                let list: Vec<Profile> = profiles.iter().filter(|p| inner.steps(p, &opts.shaping).contains(&step)).map(|p| inner.by(step, p)).collect();
                 if !list.is_empty() {
                     ways.push((Some(step), list));
                 }
@@ -2786,6 +2997,7 @@ impl Daemon {
                 Some(Step::Split) => "with the TLS split",
                 Some(Step::Ff) => "with F&F",
                 Some(Step::Decoy) => "with a decoy",
+                Some(Step::Entry) => "through its entry server",
                 None => "as it is again",
             };
             self.push_log("info", "app", format!("{} works {how} on this network, so it connects that way here", p.name));
@@ -2937,8 +3149,7 @@ impl Daemon {
             {
                 self.unsaved_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if let Some(t) = inner.testing.as_mut() {
-                    t.done += 1;
-                    t.waiting.remove(&r.id);
+                    t.count(&r.id);
                 }
                 return;
             }
@@ -2953,11 +3164,15 @@ impl Daemon {
                 TestKind::Speed => {}
             }
             e.tested_at = Some(now_ms());
+            match last {
+                LastResult::Ok { .. } if *kind == TestKind::Real => inner.learned(&r.id, udp::Seen::Worked),
+                LastResult::Failed { .. } if *kind == TestKind::Real => inner.learned(&r.id, udp::Seen::Failed),
+                _ => {}
+            }
             let t = inner.testing.as_mut().map(|t| {
-                t.done += 1;
-                t.waiting.remove(&r.id);
+                let waited = t.count(&r.id);
                 match last {
-                    LastResult::Failed { .. } if *kind == TestKind::Real => drop(t.failed.insert(r.id.clone())),
+                    LastResult::Failed { .. } if waited && *kind == TestKind::Real => drop(t.failed.insert(r.id.clone())),
                     LastResult::Ok { .. } if *kind == TestKind::Real => {
                         t.failed.remove(&r.id);
                         t.passed.push(r.id.clone());
@@ -3068,8 +3283,7 @@ impl Daemon {
             let mut inner = self.inner.lock().await;
             let progress = if counted {
                 inner.testing.as_mut().map(|t| {
-                    t.done += 1;
-                    t.waiting.remove(id);
+                    t.count(id);
                     (t.done, t.total)
                 })
             } else {
@@ -3141,6 +3355,10 @@ impl Daemon {
             None => None,
         };
         Ok(saved.or_else(|| to_speed(outcome)).unwrap_or(SpeedResult::Failed { reason: "The test did not finish".into() }))
+    }
+
+    pub async fn probe_url(&self) -> String {
+        self.inner.lock().await.settings.probe_url.clone()
     }
 
     pub async fn cancel_test(&self) {
@@ -3260,7 +3478,7 @@ impl Daemon {
         use std::sync::atomic::Ordering::SeqCst;
         let (every, since, busy) = {
             let inner = self.inner.lock().await;
-            let busy = inner.testing.is_some() || self.speed_current.load(SeqCst) || self.recovering.load(SeqCst) || self.blocked.load(SeqCst);
+            let busy = inner.testing.is_some() || self.speed_current.load(SeqCst) || self.recovering.load(SeqCst) || self.blocked.load(SeqCst) || inner.on_dns();
             (inner.settings.retest_minutes, inner.since.filter(|_| inner.phase == ConnPhase::On), busy)
         };
         if crate::resilience::retest_due(every, since, self.retest_last.load(SeqCst), now_ms(), busy) {
@@ -3344,6 +3562,7 @@ impl Daemon {
             amount: Some(u64::from(to_ms)),
             cause: None,
             other_vpn: None,
+            tried_ways: false,
         });
     }
 
@@ -3359,19 +3578,7 @@ impl Daemon {
                 };
                 match ev {
                     CoreEvent::GaveUp { reason } => {
-                        let still_live = me.inner.lock().await.session.as_ref().is_some_and(|s| s.handle().same(&core));
-                        if still_live {
-                            let _ = me.sysproxy.restore();
-                            let mut inner = me.inner.lock().await;
-                            if let Some(s) = inner.session.take() {
-                                tokio::spawn(s.stop());
-                            }
-                            inner.phase = ConnPhase::Off;
-                            inner.since = None;
-                            drop(inner);
-                            me.notice_full("error", "Disconnected: the engine kept stopping", Some(reason), None, None, Some("core_crashed"));
-                            me.broadcast_state().await;
-                        }
+                        me.core_gave_up(&core, reason).await;
                         return;
                     }
                     CoreEvent::Exited { restarting: true, attempt, .. } => me.notice("warning", "The engine stopped and is restarting", Some(format!("Attempt {attempt}"))),
@@ -3401,10 +3608,14 @@ impl Daemon {
         self.connect_after(id, reopen, None).await
     }
 
-    /// The user asked for a server while VPN mode is off, which ends the tries to bring it back.
-    pub async fn user_connects(&self) {
+    /// The user asked for a server while the connection is off, which ends the tries to bring it back.
+    pub async fn user_connects(self: &Arc<Self>) {
+        self.end_crash_tries();
+        self.renew_patience();
         let inner = self.inner.lock().await;
         if inner.vpn.is_none() {
+            self.may_take_over();
+            self.note_off();
             self.keep_vpn.store(false, std::sync::atomic::Ordering::SeqCst);
             if !self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
                 self.end_vpn_retry();
@@ -3429,6 +3640,12 @@ impl Daemon {
                 return Ok(());
             }
             let profile = inner.profiles.iter().find(|p| p.id == id).map(|p| inner.ready(p)).context("That server no longer exists")?;
+            if vpn_core::chain::entry_of(&profile).is_some_and(|e| vpn_core::chain::is_dead_end(&e)) {
+                bail!("{ENTRY_GONE}");
+            }
+            if let Some(country) = vpn_core::chain::missing_entry(&profile) {
+                bail!("{}", vpn_core::xray::config::ConfigError::NoEntry(country.into()));
+            }
             if let vpn_core::model::Protocol::OpenVpn { needs_auth, auth, .. } = &profile.protocol {
                 if cfg!(target_os = "android") {
                     bail!("OpenVPN servers work in TunRay for Windows only");
@@ -3597,16 +3814,21 @@ impl Daemon {
                 match current {
                     Some(cur) => match connect::switch_on(&bin, cur, &profile, &probe, local.clone(), &routing, &tuning).await {
                         SwitchOutcome::KeptCurrent { current, .. } if tuning.interface.is_some() && me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation => {
-                            connect::switch_on(&bin, current, &profile, &probe, local, &routing, &unbound).await
+                            connect::switch_on(&bin, current, &profile, &probe, local.clone(), &routing, &unbound).await
                         }
                         other => other,
                     },
                     None => match async {
-                        match connect::open_on(&bin, &profile, &probe, local.clone(), &routing, &tuning).await {
+                        let opened = match connect::open_on(&bin, &profile, &probe, local.clone(), &routing, &tuning).await {
                             Err(_) if tuning.interface.is_some() && me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation => {
-                                connect::open_on(&bin, &profile, &probe, local, &routing, &unbound).await
+                                connect::open_on(&bin, &profile, &probe, local.clone(), &routing, &unbound).await
                             }
                             r => r,
+                        };
+                        let Err(error) = opened else { return opened };
+                        match me.way_past(&profile.id, generation, &format!("{error:#}")).await {
+                            Some(way) => connect::open_on(&bin, &way, &probe, local.clone(), &routing, &unbound).await,
+                            None => Err(error),
                         }
                     }
                     .await
@@ -3631,6 +3853,13 @@ impl Daemon {
                         }
                     },
                 }
+            };
+            let outcome = match outcome {
+                SwitchOutcome::KeptCurrent { current, error } => match me.way_past(&profile.id, generation, &format!("{error:#}")).await {
+                    Some(way) => connect::switch_on(&bin, current, &way, &probe, local, &routing, &unbound).await,
+                    None => SwitchOutcome::KeptCurrent { current, error },
+                },
+                o => o,
             };
             // Overtaken by a disconnect or another pick: stop what this connect holds and leave the state alone.
             if me.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
@@ -3686,6 +3915,7 @@ impl Daemon {
                         // An unchecked start keeps the test's time, so it can't keep itself fresh.
                         if unverified_from.is_none() {
                             record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, false);
+                            inner.learned(&profile.id, udp::Seen::Worked);
                         }
                     }
                     if !same_core {
@@ -3755,7 +3985,7 @@ impl Daemon {
     /// The check after an unchecked start. A pass refreshes the result. A miss brings back the previous server
     /// (checked as usual), or disconnects if there was none.
     async fn check_unverified(self: &Arc<Self>, profile: Profile, socks: String, probe: String, prev: Option<String>, generation: u64) {
-        let r = connect::verify_retry(&socks, &probe, 3, connect::VERIFY_TIMEOUT).await;
+        let r = connect::verify_retry(&socks, &probe, 3, connect::verify_timeout(&profile)).await;
         let mut inner = self.inner.lock().await;
         let current = self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation && inner.session.as_ref().is_some_and(|s| s.profile.id == profile.id);
         if !current {
@@ -3764,6 +3994,7 @@ impl Daemon {
         match r {
             Ok(ms) => {
                 record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, false);
+                inner.learned(&profile.id, udp::Seen::Worked);
                 if let Some(s) = inner.session.as_mut() {
                     s.verified_ms = ms;
                 }
@@ -3776,6 +4007,7 @@ impl Daemon {
                 let e = inner.results.entry(profile.id.clone()).or_default();
                 e.real = Some(LastResult::Failed { reason: why.clone() });
                 e.tested_at = Some(now_ms());
+                inner.learned(&profile.id, udp::Seen::Failed);
                 drop(inner);
                 self.push_log("error", "app", format!("{} didn't answer after connecting: {error:#}", profile.name));
                 match back {
@@ -3786,7 +4018,7 @@ impl Daemon {
                     }
                     None => {
                         let auto = self.picked_itself(generation);
-                        let _ = self.disconnect().await;
+                        self.end_connection(false).await;
                         self.scout_after_failed_connect(&profile, &why);
                         let check = self.failure("connect_failed", profile.name.clone(), None, format!("Couldn't connect to {}", profile.name), why.clone(), false);
                         self.after_failed_connect(&profile, &why, check, auto);
@@ -3828,17 +4060,35 @@ impl Daemon {
     }
 
     pub async fn disconnect(self: &Arc<Self>) -> Result<()> {
+        // Before the generation changes in there, so whoever sees the old count has an older generation too.
+        self.stops.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.end_crash_tries();
+        self.renew_patience();
+        self.no_take_over();
+        self.end_connection(false).await;
+        Ok(())
+    }
+
+    fn stops(&self) -> u64 {
+        self.stops.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// `gives_up`: TunRay ends it, not the user, so the kill switch goes on blocking. Returns the connect generation it
+    /// left behind.
+    async fn end_connection(self: &Arc<Self>, gives_up: bool) -> u64 {
         if let Ok(mut h) = self.health.lock() {
             h.clear();
         }
-        let session = {
+        self.server_answers();
+        let (session, generation) = {
             let mut inner = self.inner.lock().await;
             // Overtakes any connect still running, so it can't turn the connection back on, and ends it at once: its
             // half-started cores are dropped, which stops them.
-            self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let generation = self.conn_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             self.connecting.lock().unwrap_or_else(|e| e.into_inner()).cancel();
             self.live_under_block.store(false, std::sync::atomic::Ordering::SeqCst);
             self.keep_vpn.store(false, std::sync::atomic::Ordering::SeqCst);
+            self.note_off();
             self.end_vpn_retry();
             let _ = self.hold_tests.send(false);
             inner.phase = ConnPhase::Off;
@@ -3849,7 +4099,7 @@ impl Daemon {
             inner.queued_reopen = false;
             inner.vpn.take().map(|_| ()).into_iter().for_each(drop);
             self.end_connected_work(&inner);
-            inner.session.take()
+            (inner.session.take(), generation)
         };
         // The window shows "off" first. Then the Windows proxy, the service's session and the local core all stop at once.
         self.broadcast_state().await;
@@ -3860,15 +4110,16 @@ impl Daemon {
                 s.stop().await;
             }
         };
-        let (svc, ()) = tokio::join!(self.svc_stop(), local);
+        let service = async { if gives_up { self.end_left_session().await } else { self.svc_stop().await } };
+        let (svc, ()) = tokio::join!(service, local);
         if let Err(e) = svc {
             tracing::debug!("the service wasn't asked to stop: {e:#}");
         }
-        if had_session {
+        if had_session && !gives_up {
             // On the phone the VPN interface may still be up and holding traffic.
             self.notice("info", "Disconnected", (!cfg!(target_os = "android")).then(|| "Traffic now goes out directly".into()));
         }
-        Ok(())
+        generation
     }
 
     pub async fn set_system_proxy(self: &Arc<Self>, enabled: bool) -> Result<()> {
@@ -4034,9 +4285,12 @@ impl Daemon {
         if !self.inner.lock().await.settings.auto_switch {
             return;
         }
+        let stops = self.stops();
         match self.failover(reason, stall).await {
             Failover::Busy => {}
+            Failover::Down if self.stops() != stops => {}
             Failover::Healthy => {
+                self.server_answers();
                 self.misses.store(0, SeqCst);
                 self.tried.lock().map(|mut t| t.clear()).ok();
                 if stall && let Ok(mut s) = self.stall.lock() {
@@ -4044,12 +4298,18 @@ impl Daemon {
                 }
             }
             Failover::Moved => {
+                self.server_answers();
+                self.misses.store(0, SeqCst);
+                self.tried.lock().map(|mut t| t.clear()).ok();
+            }
+            Failover::Down if self.move_over_dns(reason).await => {
                 self.misses.store(0, SeqCst);
                 self.tried.lock().map(|mut t| t.clear()).ok();
             }
             Failover::Down => {
-                // Never given up on: the health check comes back every 10 s, then every 30 s, each round with servers
-                // not tried yet, and the traffic watch waits a little longer each time before it asks again.
+                self.server_is_silent().await;
+                // The health check comes back every 10 s, then every 30 s, each round with servers not tried yet, and
+                // the traffic watch waits a little longer each time before it asks again.
                 let n = self.misses.fetch_add(1, SeqCst) + 1;
                 if let Ok(mut s) = self.stall.lock() {
                     s.hold(std::time::Instant::now(), std::time::Duration::from_secs((5 * u64::from(n)).min(30)));
@@ -4093,8 +4353,10 @@ impl Daemon {
             let inner = self.inner.lock().await;
             let judge = self.judge(&inner, Some(&current));
             let (allowed, barred) = self.allowed(&inner, &judge, &current.id);
+            let needs = |p: &Profile| udp::needs_udp(&inner.ready(p));
+            let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
             let racers = match self.tried.lock() {
-                Ok(mut tried) => crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut tried, FAILOVER_RACERS),
+                Ok(mut tried) => crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut tried, &udp, FAILOVER_RACERS),
                 Err(_) => Default::default(),
             };
             (racers, inner.vpn.is_some(), inner.settings.probe_url.clone(), shaping(&inner.settings), judge, barred, self.country_url(&inner))
@@ -4133,6 +4395,14 @@ impl Daemon {
             group_ids.insert(current.id.clone());
             by_id.insert(current.id.clone(), current.clone());
         }
+        // Through its entry server too, or directly when it goes through it now.
+        let other_way = if leave { None } else { self.inner.lock().await.other_way(&self.pinned(&current)) };
+        if let Some(p) = &other_way {
+            group_tests.push(p.clone());
+            group_ids.insert(p.id.clone());
+            by_id.insert(p.id.clone(), p.clone());
+        }
+        let mut as_it_goes = false;
         if group_tests.is_empty() && away_tests.is_empty() {
             if leave {
                 return Failover::Down;
@@ -4154,6 +4424,7 @@ impl Daemon {
             country,
             eager: false,
             shared: None,
+            heard: None,
         };
         let mut refused = std::collections::HashSet::<String>::new();
         let cancel = CancellationToken::new();
@@ -4196,7 +4467,9 @@ impl Daemon {
                             && let Outcome::Ok { ms } = t.outcome
                             && let Some(p) = by_id.get(&t.id)
                         {
-                            if p.id != current.id && !judge.passes(p, t.country.as_deref()) {
+                            let own = p.id == current.id || entries::tested_other_way(&p.id) == Some(&current.id);
+                            as_it_goes |= p.id == current.id;
+                            if !own && !judge.passes(p, t.country.as_deref()) {
                                 if refused.insert(p.id.clone()) {
                                     self.left_out.store(barred + refused.len(), std::sync::atomic::Ordering::SeqCst);
                                     self.push_log("info", "app", format!("{} answered, but the switching rules leave it out ({})", p.name, t.country.as_deref().unwrap_or("its country couldn't be read")));
@@ -4240,6 +4513,10 @@ impl Daemon {
                 crate::resilience::Step::Down => continue,
             };
             // Its own server answering from a fresh connection wins: only the live one got stuck, and the exit stays.
+            if let Some((next, ms)) = answers.iter().find(|(p, _)| other_way.as_ref().is_some_and(|o| o.id == p.id)).filter(|_| !as_it_goes) {
+                self.set_split(&current, entries::way_of(next)).await;
+                return self.move_to(&current, &current, *ms, reason, leave).await;
+            }
             if let Some((next, ms)) = crate::resilience::best_answer(&current, answers) {
                 return self.move_to(&current, next, *ms, reason, leave).await;
             }
@@ -4279,6 +4556,7 @@ impl Daemon {
                 let e = inner.results.entry(from.id.clone()).or_default();
                 e.real = Some(LastResult::Failed { reason: "It stopped answering".into() });
                 e.tested_at = Some(now_ms());
+                inner.learned(&from.id, udp::Seen::Dropped);
             }
             self.push_log("warning", "app", format!("{} stopped answering {reason}, so TunRay moved to {} in {took} ms", from.name, to.name));
             self.note_recovery_move(from, to);
@@ -4300,7 +4578,9 @@ impl Daemon {
         let racers = {
             let inner = self.inner.lock().await;
             let allowed = self.allowed(&inner, &self.judge(&inner, Some(&current)), &current.id).0;
-            crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut Default::default(), FAILOVER_RACERS)
+            let needs = |p: &Profile| udp::needs_udp(&inner.ready(p));
+            let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
+            crate::resilience::next_racers(&current, &allowed, &last_tests(&inner.results), &mut Default::default(), &udp, FAILOVER_RACERS)
         };
         // Half the names at most go to the group, so other groups' servers can still be reached when it's down as a whole.
         let max = vpn_svc::proto::MAX_LOOKUP_NAMES;
@@ -4342,6 +4622,7 @@ impl Daemon {
         if self.rescuing.load(std::sync::atomic::Ordering::SeqCst) || self.recovering.swap(true, std::sync::atomic::Ordering::SeqCst) {
             return;
         }
+        let stops = self.stops();
         // After sleep or a network change, the core starts afresh, so it binds to the network as it is now.
         self.fresh_start.store(true, std::sync::atomic::Ordering::SeqCst);
         let (live, auto) = {
@@ -4363,18 +4644,23 @@ impl Daemon {
                         recovered = true;
                     }
                     Failover::Moved | Failover::Busy => recovered = true,
-                    Failover::Down => {}
+                    Failover::Down => recovered = self.move_over_dns(reason).await,
                 }
             }
-            if !recovered && self.connect_wait(current, true).await {
+            let generation = self.conn_gen.load(std::sync::atomic::Ordering::SeqCst);
+            if !recovered && self.stops() == stops && self.connect_wait_after(current, true, Some(generation)).await {
                 self.notice("info", "Reconnected", Some(format!("{name} answers again {reason}")));
                 recovered = true;
             }
+            let stopped = self.stops() != stops;
             // VPN mode that went off has its own message.
-            if !recovered && !self.retrying() {
+            if !recovered && !stopped && !self.retrying() {
                 self.failure("server_down", name, None, "Your server isn't answering".into(), "The app keeps checking every 30 seconds. Check your network, or pick another server.".into(), true);
             }
-            if !recovered {
+            if recovered {
+                self.server_answers();
+            } else if !stopped {
+                self.server_is_silent().await;
                 self.scout_rescue();
             }
         }
@@ -4426,10 +4712,7 @@ impl Daemon {
             let mut next_retest = Instant::now() + Duration::from_secs(30);
             let mut next_scout = Instant::now() + Duration::from_secs(15);
             let launch = me.clone();
-            tokio::spawn(async move {
-                let left = launch.check_service().await;
-                launch.connect_on_launch(left).await
-            });
+            tokio::spawn(async move { launch.start_up().await });
             loop {
                 tick.tick().await;
                 let changed: Vec<ActivityEntry> = match me.activity.lock() {
@@ -4451,6 +4734,7 @@ impl Daemon {
                 let now = Instant::now();
                 let clock = crate::resilience::wall_clock();
                 if crate::resilience::slept(clock.saturating_sub(last_tick)) {
+                    me.renew_patience();
                     me.push_log(
                         "info",
                         "app",
@@ -4473,6 +4757,7 @@ impl Daemon {
                         && *old != sig
                     {
                         me.reread_home();
+                        me.renew_patience();
                         me.net_moves.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         // The WARP scout learns which network this is soon after.
                         next_scout = next_scout.min(now + Duration::from_secs(5));
@@ -4512,6 +4797,7 @@ impl Daemon {
                         }
                         Some(Some(_)) => {
                             misses = 0;
+                            me.server_answers();
                             me.misses.store(0, std::sync::atomic::Ordering::SeqCst);
                             trigger = None;
                             next_health = Instant::now() + HEALTH_EVERY;
@@ -4695,6 +4981,11 @@ impl Daemon {
             report.kept = kept;
             inner.profiles = next.profiles;
             inner.subs = next.subs;
+            inner.prune_entries(&Default::default());
+            if replace {
+                inner.groups.clear();
+                self.persist_in(&inner, &[GROUPS]);
+            }
             let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
             inner.results.retain(|k, _| ids.contains(k));
             if inner.settings.last_server.as_ref().is_some_and(|id| !ids.contains(id)) {
@@ -4762,8 +5053,13 @@ impl Daemon {
     pub async fn set_settings(self: &Arc<Self>, value: serde_json::Value) -> Result<serde_json::Value> {
         let mut next: Settings = serde_json::from_value(value).context("those settings are not in a shape the engine understands")?;
         check_settings(&mut next)?;
+        let warp_moved;
         let (routing_changed, conn_changed, live, kill_changed, vpn_live, redial, shape_changed) = {
             let mut inner = self.inner.lock().await;
+            warp_moved = inner.settings.warp_country != next.warp_country;
+            if warp_moved {
+                self.forget_warp_countries(&inner);
+            }
             let routing_changed = inner.settings.routing != next.routing;
             let o = &inner.settings;
             // A changed split or fingerprint changes how the live server is dialled, so the connection starts again.
@@ -4791,7 +5087,7 @@ impl Daemon {
             }
             // Ways in found with the old split settings say nothing about the new ones.
             if shape_changed {
-                inner.results.values_mut().for_each(|r| r.split = None);
+                inner.results.values_mut().for_each(|r| r.split = r.split.filter(|s| *s == vpn_core::antifilter::Step::Entry));
                 let mut nr = self.net_results.lock().unwrap_or_else(|e| e.into_inner());
                 nr.forget_splits();
                 self.save_net_results(&nr);
@@ -4802,8 +5098,13 @@ impl Daemon {
             let live = inner.session.as_ref().map(|s| s.profile.id.clone());
             (routing_changed, conn_changed, live, kill_changed, vpn_live, redial, shape_changed)
         };
+        // WARP comes out elsewhere only over a new connection.
+        let warp_live = if warp_moved { self.live_warp().await } else { None };
         // A new split or fingerprint dials the server again inside the running session. The kill switch changes in place.
-        if kill_changed && let Some(id) = vpn_live {
+        let warp_again = warp_live.is_some();
+        if let Some(id) = warp_live {
+            self.connect(id, true).await?;
+        } else if kill_changed && let Some(id) = vpn_live {
             if shape_changed || !self.set_kill_live().await {
                 self.connect(id, true).await?;
             }
@@ -4811,7 +5112,7 @@ impl Daemon {
             // A connect still running sent the old setting. It applies the new one when it finishes.
             self.svc_stop().await?;
         }
-        if conn_changed && live.is_some() {
+        if conn_changed && live.is_some() && !warp_again {
             self.refresh_core(redial).await;
         } else if routing_changed {
             // A connect that's still running picks the rules up when it finishes.
@@ -5040,7 +5341,8 @@ impl Daemon {
             Err(first) => {
                 // The pipe isn't there. Ask Windows why, and start a stopped service and try once more.
                 let state = tokio::task::spawn_blocking(vpn_svc::scm::query).await.unwrap_or(vpn_svc::scm::SvcState::Unknown("query failed".into()));
-                let started = matches!(state, vpn_svc::scm::SvcState::Stopped { .. } | vpn_svc::scm::SvcState::Starting)
+                let started = !cfg!(test)
+                    && matches!(state, vpn_svc::scm::SvcState::Stopped { .. } | vpn_svc::scm::SvcState::Starting)
                     && (state == vpn_svc::scm::SvcState::Starting || tokio::task::spawn_blocking(vpn_svc::scm::start).await.is_ok_and(|r| r.is_ok()));
                 let mut link = None;
                 if started {
@@ -5139,8 +5441,12 @@ impl Daemon {
             }
             let find = |id: &str| inner.profiles.iter().find(|p| p.id == id).cloned();
             let live = inner.vpn.as_ref().map(|v| v.0.clone()).context("VPN mode isn't on")?;
-            let entry = vpn_core::chain::dialled(&inner.with_entry(&live));
-            (find(&id).context("That server is no longer in your list")?, [live, entry])
+            let entry = vpn_core::chain::dialled(&live);
+            let p = find(&id).context("That server is no longer in your list")?;
+            if vpn_core::chain::entry_of(&inner.with_entry(&p)).is_some() {
+                bail!("This server always goes through an entry server, so it can't be tested directly");
+            }
+            (p, [live, entry])
         };
         const LIVE: &str = "TunRay is connected through that server, so testing it could cut you off. Pick another one.";
         if live.iter().any(|l| l.id == profile.id || l.address.eq_ignore_ascii_case(&profile.address)) {
@@ -5232,7 +5538,7 @@ impl Daemon {
     }
 
     /// The pipe to the service closed. The service keeps a session it was asked to start, so a VPN-mode session that's
-    /// on stays on while the engine asks the service again every 2 s. It goes off once the service says it has no
+    /// on stays on while the engine asks the service again, often at first and then every 2 s. It goes off once the service says it has no
     /// session, or Windows says the service stopped, or after LINK_GRACE without an answer.
     /// Boxed, since it reconnects through `svc_connect`, which spawns it.
     fn on_link_dropped(self: Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
@@ -5271,6 +5577,17 @@ impl Daemon {
         }
     }
 
+    /// One look at the service after its link dropped. A service that takes the pipe but never answers must not hold
+    /// VPN mode on past LINK_GRACE.
+    async fn look_at_service(self: &Arc<Self>, limit: std::time::Duration) -> LinkCheck {
+        let look = async {
+            let Ok(link) = self.svc_link_running().await else { return LinkCheck::NoService { stopped: service_stopped().await } };
+            let status = link.call(vpn_svc::proto::Request::Status).await.ok().and_then(|v| serde_json::from_value(v).ok());
+            status.map_or(LinkCheck::NoService { stopped: false }, LinkCheck::Status)
+        };
+        tokio::time::timeout(limit, look).await.unwrap_or(LinkCheck::NoService { stopped: false })
+    }
+
     async fn watch_dropped_link(self: &Arc<Self>) {
         let watched = {
             let mut inner = self.inner.lock().await;
@@ -5290,7 +5607,8 @@ impl Daemon {
         self.broadcast_state().await;
         let t0 = std::time::Instant::now();
         let outcome = loop {
-            tokio::time::sleep(LINK_RETRY).await;
+            let (wait, limit) = link_look(t0.elapsed());
+            tokio::time::sleep(wait).await;
             let unchanged = {
                 let inner = self.inner.lock().await;
                 inner.phase == ConnPhase::On && inner.vpn.as_ref().is_some_and(|(p, _)| p.id == id) && self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation
@@ -5299,18 +5617,7 @@ impl Daemon {
             if !unchanged {
                 break None;
             }
-            let check = match self.svc_link_running().await {
-                // A service that takes the pipe but never answers must not hold VPN mode on past LINK_GRACE.
-                Ok(link) => match tokio::time::timeout(LINK_ASK, link.call(vpn_svc::proto::Request::Status)).await {
-                    Ok(Ok(v)) => match serde_json::from_value::<vpn_svc::proto::Status>(v) {
-                        Ok(status) => LinkCheck::Status(status),
-                        Err(_) => LinkCheck::NoService { stopped: false },
-                    },
-                    _ => LinkCheck::NoService { stopped: false },
-                },
-                Err(_) => LinkCheck::NoService { stopped: service_stopped().await },
-            };
-            match link_lost_transition(t0.elapsed(), &check) {
+            match link_lost_transition(t0.elapsed(), &self.look_at_service(limit).await) {
                 LinkLost::Waiting => {}
                 done => break Some(done),
             }
@@ -5380,7 +5687,19 @@ impl Daemon {
     /// VPN mode dropped or didn't start again. While the kill switch blocks traffic, or if VPN mode worked before, it's
     /// started again in the background.
     fn retry_vpn(self: &Arc<Self>, blocked: bool, id: String) {
+        self.retry_vpn_with(blocked, false, id);
+    }
+
+    /// `hold`: the kill switch's block is gone, so it's asked for again before the first wait.
+    fn retry_vpn_with(self: &Arc<Self>, blocked: bool, hold: bool, id: String) {
         if !(blocked || self.keep_vpn.load(std::sync::atomic::Ordering::SeqCst)) {
+            let me = self.clone();
+            tokio::spawn(async move {
+                let inner = me.inner.lock().await;
+                if inner.phase == ConnPhase::Off && inner.queued.is_none() {
+                    me.note_over();
+                }
+            });
             return;
         }
         let this = {
@@ -5392,9 +5711,19 @@ impl Daemon {
         };
         let me = self.clone();
         tokio::spawn(async move {
-            me.retry_until_on(id, &this).await;
+            if hold {
+                me.hold_block(&this).await;
+            }
+            let out = CancellationToken::new();
+            let gave_up = tokio::select! {
+                g = me.retry_until_on(id, &this, &out) => g,
+                () = me.count_tries(&out) => None,
+            };
             me.vpn_retry.lock().unwrap_or_else(|e| e.into_inner()).take_if(|l| Arc::ptr_eq(l, &this));
-            me.broadcast_state().await;
+            match gave_up {
+                Some(after) => me.give_up(after).await,
+                None => me.broadcast_state().await,
+            }
         });
     }
 
@@ -5422,6 +5751,7 @@ impl Daemon {
             let inner = self.inner.lock().await;
             let tests: Vec<Profile> =
                 order.iter().filter_map(|id| names.get(id)).filter(|p| !matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. })).map(|p| inner.ready(&self.pinned(p))).collect();
+            let tests: Vec<Profile> = tests.iter().filter_map(|p| inner.other_way(p)).chain(tests.iter().cloned()).collect();
             let opts = TestOptions {
                 concurrency: tests.len().max(1),
                 timeout: crate::resilience::TRY_TIMEOUT,
@@ -5442,14 +5772,22 @@ impl Daemon {
             })
             .await;
         }
-        let online = tests.len() < order.len() && crate::diagnose::run(&probe).await != crate::diagnose::Diagnosis::Offline;
-        order.into_iter().filter(|id| ok.contains(id) || online && !tests.iter().any(|p| p.id == *id)).collect()
+        for p in tests.iter().filter(|p| ok.contains(&p.id)) {
+            if let Some(id) = entries::tested_other_way(&p.id).filter(|id| !ok.contains(*id))
+                && let Some(server) = names.get(id)
+            {
+                self.set_split(server, entries::way_of(p)).await;
+            }
+        }
+        let works = |id: &str| ok.contains(id) || tests.iter().any(|p| ok.contains(&p.id) && entries::tested_other_way(&p.id) == Some(id));
+        let online = order.iter().any(|id| !tests.iter().any(|p| p.id == *id)) && crate::diagnose::run(&probe).await != crate::diagnose::Diagnosis::Offline;
+        order.into_iter().filter(|id| works(id) || online && !tests.iter().any(|p| p.id == *id)).collect()
     }
 
     /// Tries the server that dropped, then with automatic recovery on its group and another group's best, waiting
     /// longer before each round. The service looks server names up itself while it blocks, so a server given
-    /// by name still works.
-    async fn retry_until_on(self: &Arc<Self>, id: String, this: &VpnRetry) {
+    /// by name still works. Once `out` ends the tries, it gives the connect generation they belong to.
+    async fn retry_until_on(self: &Arc<Self>, id: String, this: &VpnRetry, out: &CancellationToken) -> Option<u64> {
         use std::sync::atomic::Ordering::SeqCst;
         if !self.blocked.load(SeqCst) && self.may_retry(this).await.is_some() {
             self.broadcast_state().await;
@@ -5457,26 +5795,27 @@ impl Daemon {
             let detail = "It couldn't start again, so apps go online without the VPN. TunRay keeps trying to turn it back on.";
             self.notice_full("error", "VPN mode is off", Some(detail.into()), Some("vpn_retrying"), name, None);
         }
+        let mut tried = Default::default();
         for round in 0u32.. {
             tokio::select! {
-                () = this.end.cancelled() => return,
+                biased;
+                () = this.end.cancelled() => return None,
+                () = out.cancelled() => return self.may_retry(this).await,
                 () = tokio::time::sleep(blocked_retry_wait(round)) => {}
             }
-            if self.may_retry(this).await.is_none() {
-                return;
-            }
+            self.may_retry(this).await?;
             let blocked = self.blocked.load(SeqCst);
             let (order, names) = {
                 let inner = self.inner.lock().await;
-                let Some(dropped) = inner.profiles.iter().find(|p| p.id == id) else { return };
+                let dropped = inner.profiles.iter().find(|p| p.id == id)?;
                 let judge = self.judge(&inner, Some(dropped));
-                let allowed: Vec<Profile> = inner.profiles.iter().filter(|p| p.id != id && judge.untested(p)).cloned().collect();
-                let mut order = if inner.settings.auto_switch { crate::resilience::fallback_order(dropped, &allowed, &last_tests(&inner.results), 4) } else { vec![id.clone()] };
-                let names: HashMap<String, Profile> = inner.profiles.iter().map(|p| (p.id.clone(), p.clone())).collect();
+                let needs = |p: &Profile| udp::needs_udp(&inner.ready(p));
+                let udp = crate::resilience::Udp { needs: &needs, gone: inner.udp_gone() };
                 // Only the group in the first round: the drop may have been a short one.
-                if round == 0 {
-                    order.retain(|c| names.get(c).is_some_and(|p| p.group == dropped.group));
-                }
+                let near = |p: &Profile| round > 0 || udp.gone || p.group == dropped.group;
+                let allowed: Vec<Profile> = inner.profiles.iter().filter(|p| p.id != id && near(p) && judge.untested(p)).cloned().collect();
+                let order = if inner.settings.auto_switch { crate::resilience::fallback_order(dropped, &allowed, &last_tests(&inner.results), &mut tried, &udp, 4) } else { vec![id.clone()] };
+                let names: HashMap<String, Profile> = inner.profiles.iter().map(|p| (p.id.clone(), p.clone())).collect();
                 (order, names)
             };
             let order = if blocked { order } else { self.answering(order, &names).await };
@@ -5487,6 +5826,9 @@ impl Daemon {
             let mut back = None;
             this.trying.store(true, SeqCst);
             for candidate in order {
+                if out.is_cancelled() {
+                    break;
+                }
                 let Some(after) = self.may_retry(this).await else { break };
                 if self.connect_wait_after(candidate.clone(), true, Some(after)).await && (blocked || self.stays_on(this).await) {
                     back = Some(candidate);
@@ -5501,14 +5843,14 @@ impl Daemon {
                 this.end.is_cancelled() || back.is_none() && inner.phase == ConnPhase::On
             };
             if over {
-                return;
+                return None;
             }
             let unblocked = if blocked { ", so traffic is no longer blocked" } else { "" };
             let name = |i: &str| names.get(i).map(|p| p.name.clone()).unwrap_or_else(|| "the server".into());
             match back {
                 Some(c) if c == id => {
                     self.notice("info", "Reconnected", Some(format!("VPN mode runs again through {}{unblocked}", name(&c))));
-                    return;
+                    return None;
                 }
                 Some(c) => {
                     if let (Some(from), Some(to)) = (names.get(&id), names.get(&c)) {
@@ -5516,15 +5858,16 @@ impl Daemon {
                         self.note_recovery_move(from, to);
                     }
                     self.notice("warning", format!("Switched to {}", name(&c)), Some(format!("{} didn't start again. VPN mode runs through {}{unblocked}", name(&id), name(&c))));
-                    return;
+                    return None;
                 }
                 None if blocked => self.push_log("warning", "app", format!("VPN mode didn't start again (try {}). Traffic stays blocked, and TunRay tries again", round + 1)),
                 None if self.may_retry(this).await.is_some() => {
                     self.push_log("warning", "app", format!("VPN mode is still off (try {}). Apps go online without it, and TunRay tries again", round + 1))
                 }
-                None => return,
+                None => return None,
             }
         }
+        None
     }
 
     /// Whether VPN mode still runs once the check after going live had its time. A start that keeps failing there then
@@ -5545,7 +5888,11 @@ impl Daemon {
             vpn_svc::proto::Event::Log { line } => self.on_core_line(line).await,
             vpn_svc::proto::Event::Status { status } => {
                 let stage = status.stage.filter(|_| status.phase == vpn_svc::proto::Phase::Starting).map(start_stage);
-                let changed = std::mem::replace(&mut *self.start_stage.lock().unwrap_or_else(|e| e.into_inner()), stage) != stage;
+                let changed = {
+                    let mut now = self.start_stage.lock().unwrap_or_else(|e| e.into_inner());
+                    // The service knows nothing of the ways tried here after its start failed.
+                    *now != Some(StartStage::PastFilter) && std::mem::replace(&mut *now, stage) != stage
+                };
                 let blocked = status.blocking;
                 if self.set_blocked(blocked) || changed {
                     self.broadcast_state().await;
@@ -5574,6 +5921,7 @@ impl Daemon {
                                     let dns = status.error.as_deref().is_some_and(|e| cause_of(e) == Some("server_dns"));
                                     e.real = Some(LastResult::Failed { reason: if dns { server_dns_reason() } else { "It stopped answering".into() } });
                                     e.tested_at = Some(now_ms());
+                                    inner.learned(&p.id, udp::Seen::Failed);
                                 }
                                 prev.and_then(|id| inner.profiles.iter().find(|x| x.id == id).map(|x| (x.id.clone(), x.name.clone())))
                             }
@@ -5629,10 +5977,21 @@ impl Daemon {
                                 amount: None,
                                 cause: cause_of(&error).map(str::to_string),
                                 other_vpn: None,
+                                tried_ways: false,
                             });
                             self.retry_vpn(true, p.id.clone());
                         } else {
+                            // The user didn't end it: a disconnect takes the session away before the service stops it.
+                            self.keep_vpn.store(true, std::sync::atomic::Ordering::SeqCst);
+                            self.push_log("error", "app", format!("VPN mode stopped: {error}"));
                             self.notice_full("error", "VPN mode stopped", Some(error.clone()), None, None, cause_of(&error));
+                            let kill = self.inner.lock().await.settings.kill_switch;
+                            if kill && self.starts_at_once() {
+                                // The block went with the session. A start puts it back before anything else, so it runs at once.
+                                self.queue(p.id.clone()).await;
+                                return;
+                            }
+                            self.retry_vpn_with(false, kill, p.id.clone());
                         }
                         self.broadcast_state().await;
                     }
@@ -5655,8 +6014,12 @@ impl Daemon {
             inner.settings.vpn_mode = enabled;
             if enabled {
                 inner.vpn_service = "ready";
+                if inner.session.is_some() {
+                    self.may_take_over();
+                }
             } else {
                 self.keep_vpn.store(false, std::sync::atomic::Ordering::SeqCst);
+                self.note_off();
                 self.end_vpn_retry();
             }
             self.persist_later(&inner, &[SETTINGS]);
@@ -5728,6 +6091,16 @@ impl Daemon {
             (Ok(k), Ok(f)) => (Ok(k), f),
             (Err(e), _) | (_, Err(e)) => (Err(e), None),
         };
+        if let Ok(k) = &kill {
+            self.take_over(&profile, *k).await;
+            // A disconnect or another pick came in meanwhile. The disconnect lifts the block itself.
+            if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                if let Some(s) = current {
+                    s.stop().await;
+                }
+                return;
+            }
+        }
         // The other VPN's adapter name, which a start binds to, and the name the user knows it by.
         let (other, other_label) = tokio::task::spawn_blocking(|| {
             let adapters = vpn_core::netenv::adapters().ok()?;
@@ -5823,6 +6196,17 @@ impl Daemon {
             self.push_log("info", "app", format!("VPN mode didn't start that way, trying {how}"));
             result = self.svc_call(start(w, second)).await;
         }
+        if let Err(e) = &result
+            && wire.is_ok()
+            && !is_ovpn
+            && let Some(way) = self.way_past(&profile.id, generation, &format!("{e:#}")).await
+        {
+            // Unless the live server stayed, there is no session left to change in place.
+            if !swap_refused {
+                self.fresh_start.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            return self.clone().connect_vpn_again(way, current, routing, reopen, generation).await;
+        }
         if self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) != generation {
             // A newer VPN-mode connect replaces this session itself, and a Stop sent now would land after its
             // Start and tear it down. Otherwise nothing else will remove this adapter.
@@ -5854,6 +6238,7 @@ impl Daemon {
                 {
                     let mut inner = self.inner.lock().await;
                     inner.vpn = Some((profile.clone(), ms));
+                    self.note_on(&profile.id);
                     // A start that checks after going live can still fail, and then goes back to this one.
                     inner.vpn_prev = if !swapped && (fresh.is_some() || !check_first) { prev.filter(|p| *p != profile.id) } else { None };
                     inner.phase = ConnPhase::On;
@@ -5888,6 +6273,7 @@ impl Daemon {
                     if fresh.is_none() || swapped {
                         let openvpn = matches!(profile.protocol, vpn_core::model::Protocol::OpenVpn { .. });
                         record_connected(inner.results.entry(profile.id.clone()).or_default(), ms, openvpn);
+                        inner.learned(&profile.id, udp::Seen::Worked);
                     }
                     self.persist_later(&inner, &[RESULTS, SETTINGS]);
                 }
@@ -5992,6 +6378,7 @@ impl Daemon {
                         amount: None,
                         cause: Some("firewall_blocked".into()),
                         other_vpn: None,
+                        tried_ways: false,
                     });
                     None
                 } else {
@@ -6058,6 +6445,11 @@ impl Daemon {
             }
         }
         self.broadcast_state().await;
+    }
+
+    /// `connect_vpn` for the same connect, with its server dialled another way. Boxed, since it calls itself.
+    fn connect_vpn_again(self: Arc<Self>, way: Profile, current: Option<Session>, routing: Routing, reopen: bool, generation: u64) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(async move { self.connect_vpn(way, current, routing, reopen, generation).await })
     }
 
     /// Notes that VPN mode works once the check after going live had its time.
@@ -6133,21 +6525,15 @@ impl Daemon {
             let judge = self.judge(&inner, None);
             match inner.settings.connect_on_launch.as_str() {
                 "last" => inner.settings.last_server.clone().filter(|id| inner.profiles.iter().any(|p| &p.id == id)).map(|id| (id, false)),
-                "fastest" => inner
-                    .profiles
-                    .iter()
-                    .filter(|p| judge.likely(p))
-                    .filter_map(|p| match inner.results.get(&p.id).and_then(|r| r.real.clone()) {
-                        Some(LastResult::Ok { ms }) => Some((ms, p.id.clone())),
-                        _ => None,
-                    })
-                    .min()
-                    .map(|(_, id)| (id, true)),
+                "fastest" => self.first_pick(&inner, &judge).map(|id| (id, true)),
                 _ => None,
             }
         };
         let Some((id, fastest)) = target else { return };
-        let _ = if fastest { self.connect_auto(id).await } else { self.connect(id, false).await };
+        let done = if fastest { self.connect_auto(id).await } else { self.connect(id, false).await };
+        if let Err(e) = done {
+            self.notice("error", "TunRay couldn't connect", Some(format!("{e:#}")));
+        }
     }
 
     /// An engine that crashed leaves its VPN-mode session running in the service, with the tunnel and any block it
@@ -6271,10 +6657,12 @@ impl Daemon {
                     if let Some(s) = inner.subs.iter_mut().find(|s| s.id == id) {
                         subs::apply_clean(&mut fresh, &mut s.clean);
                     }
+                    let before: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
                     let m = subs::merge(&mut inner.profiles, &sub.name, fresh, live.as_deref());
                     let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
                     inner.results.retain(|k, _| ids.contains(k));
-                    inner.prune_entries();
+                    let lost = inner.prune_entries(&before);
+                    self.tell_bereft(None, &lost);
                     Ok(m)
                 }
             }
@@ -6287,7 +6675,10 @@ impl Daemon {
             Ok(m) => {
                 let meta = meta.unwrap_or_default();
                 // A new subscription takes the provider's own title, when it sends one and no other has it.
-                let rename = (sub.updated_at.is_none() && sub.name == asked.name).then(|| meta.title.clone()).flatten().filter(|t| *t != sub.name && !inner.subs.iter().any(|s| &s.name == t));
+                let rename = (sub.updated_at.is_none() && sub.name == asked.name)
+                    .then(|| meta.title.clone())
+                    .flatten()
+                    .filter(|t| *t != sub.name && !inner.subs.iter().any(|s| &s.name == t) && !inner.made_group(t));
                 if let Some(title) = &rename {
                     inner.profiles.iter_mut().filter(|p| p.group == sub.name).for_each(|p| p.group = title.clone());
                     inner.settings.switching.rename_group(&sub.name, title);
@@ -6350,6 +6741,7 @@ impl Daemon {
                     amount: Some(amount),
                     cause: None,
                     other_vpn: None,
+                    tried_ways: false,
                 });
             }
         }
@@ -6364,7 +6756,7 @@ impl Daemon {
         let due: Vec<String> = {
             let inner = self.inner.lock().await;
             let hours = inner.settings.sub_auto_hours as u64;
-            if hours == 0 {
+            if hours == 0 || inner.on_dns() {
                 return;
             }
             let now = now_ms();
@@ -6405,7 +6797,7 @@ impl Daemon {
                 if matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. }) {
                     bail!("An OpenVPN server can't be an entry for other servers");
                 }
-                if inner.subs.iter().any(|s| s.name == p.group && s.entry.is_some()) {
+                if vpn_core::chain::own(p).is_some() || inner.subs.iter().any(|s| s.name == p.group && s.entry.is_some()) {
                     bail!("That server has an entry server of its own. Pick one without.");
                 }
                 Some(Some(e.to_string()))
@@ -6417,6 +6809,9 @@ impl Daemon {
             }
             if taken.contains(&name) {
                 bail!("Another subscription already has that name");
+            }
+            if name != inner.subs[i].name && inner.made_group(&name) {
+                bail!("There is already a group with that name");
             }
             let old = std::mem::replace(&mut inner.subs[i].name, name.clone());
             inner.profiles.iter_mut().filter(|p| p.group == old).for_each(|p| p.group = name.clone());
@@ -6475,6 +6870,9 @@ impl Daemon {
         }
         if self.blocked.load(std::sync::atomic::Ordering::SeqCst) {
             bail!("The kill switch blocks traffic right now, so the server can't be reached");
+        }
+        if vpn_core::chain::entry_of(&self.inner.lock().await.ready(&p)).is_some() {
+            bail!("This server is reached through an entry server, so its certificate can't be read from here");
         }
         let sha256 = vpn_core::certpin::fetch_sha256(&p, std::time::Duration::from_secs(8)).await?;
         self.push_log("info", "app", format!("Read the certificate of {}", p.name));
@@ -6768,6 +7166,7 @@ impl Daemon {
         let mut next = fresh;
         next.name = old.name.clone();
         next.group = old.group.clone();
+        vpn_core::chain::set_own(&mut next, vpn_core::chain::own(&old).as_ref());
         next.id = next.compute_id();
         if next.id != id && inner.profiles.iter().any(|p| p.id == next.id) {
             bail!("That link is already in your list as another server");
@@ -6800,6 +7199,7 @@ impl Daemon {
     }
 
     pub async fn cleanup(&self) {
+        self.forget_on();
         let _ = self.sysproxy.restore();
         let blocked = self.blocked.load(std::sync::atomic::Ordering::SeqCst);
         if (self.inner.lock().await.vpn.take().is_some() || blocked)
@@ -6902,7 +7302,7 @@ mod log_level_tests {
 
     #[test]
     fn an_unknown_app_is_logged_once_in_a_while() {
-        assert!(process_unknown("2026/12/07 10:00:00.000000 [Error] app/router: Unables to find local process name: Access is denied."));
+        assert!(process_unknown("2026/12/07 10:00:00.000000 [Error] app/router: Unable to find local process name: Access is denied."));
         assert!(!process_unknown("[Error] app/dns: failed to retrieve response"));
         let mut last = None;
         assert!(keep_repeated(&mut last, 1_000, PROCESS_UNKNOWN_EVERY_MS));
@@ -8060,9 +8460,9 @@ mod sub_option_tests {
         daemon.inner.lock().await.subs.clear();
         // Adding one whose provider has nothing right now keeps it. One the provider doesn't know isn't kept.
         let url = |path: &str| ImportSource::Url { url: format!("http://127.0.0.1:{port}/{path}"), device_id: false, name: None };
-        assert!(daemon.import(url("mirror")).await.unwrap().waiting.unwrap().contains("temporarily unavailable"));
-        assert!(daemon.import(url("secret")).await.unwrap().waiting.is_some());
-        assert!(daemon.import(url("gone")).await.is_err());
+        assert!(daemon.import(url("mirror"), None).await.unwrap().waiting.unwrap().contains("temporarily unavailable"));
+        assert!(daemon.import(url("secret"), None).await.unwrap().waiting.is_some());
+        assert!(daemon.import(url("gone"), None).await.is_err());
         assert_eq!(daemon.inner.lock().await.subs.len(), 2);
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
@@ -8144,7 +8544,7 @@ mod sub_option_tests {
             }
         });
         let daemon = Daemon::new(d.clone(), CoreStore::new(d.join("cores")));
-        assert!(daemon.import(ImportSource::Url { url: format!("http://127.0.0.1:{port}/sub"), device_id: false, name: None }).await.unwrap().waiting.is_some());
+        assert!(daemon.import(ImportSource::Url { url: format!("http://127.0.0.1:{port}/sub"), device_id: false, name: None }, None).await.unwrap().waiting.is_some());
         filled.store(true, Ordering::SeqCst);
         daemon.auto_update_subs().await;
         let inner = daemon.inner.lock().await;
@@ -8184,11 +8584,11 @@ mod sub_option_tests {
         let url = |path: &str, device_id: bool| ImportSource::Url { url: format!("http://127.0.0.1:{port}/{path}"), device_id, name: Some("Work".into()) };
         use vpn_core::parse::DeviceLimit;
         for path in ["sub", "pasarguard"] {
-            assert_eq!(daemon.import(url(path, false)).await.unwrap_err().to_string(), DeviceLimit::NeedsId.says());
+            assert_eq!(daemon.import(url(path, false), None).await.unwrap_err().to_string(), DeviceLimit::NeedsId.says());
         }
         assert!(seen.lock().unwrap().is_empty() && !d.join("device-id.json").exists());
-        assert_eq!(daemon.import(url("sub", true)).await.unwrap().added, 1);
-        assert_eq!(daemon.import(url("full", true)).await.unwrap_err().to_string(), DeviceLimit::Full.says());
+        assert_eq!(daemon.import(url("sub", true), None).await.unwrap().added, 1);
+        assert_eq!(daemon.import(url("full", true), None).await.unwrap_err().to_string(), DeviceLimit::Full.says());
         {
             let inner = daemon.inner.lock().await;
             assert!(inner.subs.len() == 1 && inner.subs[0].device_id && inner.subs[0].name == "Work");

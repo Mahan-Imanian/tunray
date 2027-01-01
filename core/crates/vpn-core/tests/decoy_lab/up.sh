@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 # Copyright 2026 Mahan Imanian. See LICENSE.
-# Run as root in a Linux VM or WSL: up.sh [delay in ms]. It changes that guest's traffic control only.
+# Run as root in a Linux VM or WSL: up.sh [delay in ms] [page]. It changes that guest's traffic control only.
 set -e
 dev=$(ip route show default | sed 's/.* dev \([^ ]*\).*/\1/')
 [ -f /tmp/decoy-lab.pem ] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=blocked.test -addext subjectAltName=DNS:blocked.test \
@@ -27,5 +27,5 @@ drop 4445 0 0xf0 match u8 2 2 at 33
 drop 4445 0 0xf8
 drop 4445 8 0xfc
 echo "certificate $(openssl x509 -in /tmp/decoy-lab.crt -outform der | sha256sum | cut -d' ' -f1)"
-python3 "$(dirname "$0")/server.py" &
+python3 "$(dirname "$0")/server.py" $2 &
 wait

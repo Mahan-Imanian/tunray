@@ -43,7 +43,8 @@ impl Home {
             Some(a) if a.at == from.id => a.home,
             _ => from.clone(),
         };
-        if home.group == to.group {
+        // A DNS tunnel is left again even for its own group.
+        if home.group == to.group && !vpn_core::dns_route::server::asked(to) {
             return;
         }
         let again = self.left.filter(|(t, _)| now.saturating_duration_since(*t) < resilience::LEFT_LATELY).map_or(0, |(_, n)| n + 1);
@@ -202,6 +203,7 @@ impl Daemon {
                 country: self.country_url(&inner),
                 eager: false,
                 shared: None,
+                heard: None,
             };
             (group.iter().map(|p| inner.ready(&self.pinned(p))).collect::<Vec<_>>(), opts, judge)
         };

@@ -633,17 +633,50 @@ impl Controller {
         Ok(st)
     }
 
-    /// Turns the kill switch on, changes it or turns it off while a session runs.
+    /// Turns the kill switch on, changes it or turns it off while a session runs. Without one it can only be turned
+    /// on, so a block isn't lifted by anything but a Stop.
     pub async fn set_kill_switch(&self, opts: Option<vpn_svc::proto::KillOptions>) -> Result<Status> {
         let slot = self.session.lock().await;
-        let Some(s) = slot.as_ref() else { bail!("VPN mode isn't on") };
-        let chained = s.engine.xray().is_some_and(|x| {
-            let cfg = x.handle().config();
-            cfg["inbounds"].as_array().into_iter().flatten().any(|i| i["tag"] == "in-tun" && i["settings"]["autoOutboundsInterface"].as_str().is_some_and(|n| n != "auto"))
-        }) && !matches!(s.engine, Engine::Fronted(..));
+        if slot.is_none() && opts.is_none() {
+            bail!("VPN mode isn't on");
+        }
+        let chained = slot.as_ref().is_some_and(|s| {
+            s.engine.xray().is_some_and(|x| {
+                let cfg = x.handle().config();
+                cfg["inbounds"].as_array().into_iter().flatten().any(|i| i["tag"] == "in-tun" && i["settings"]["autoOutboundsInterface"].as_str().is_some_and(|n| n != "auto"))
+            }) && !matches!(s.engine, Engine::Fronted(..))
+        });
         self.engage(opts, chained).await?;
         self.refresh_tunnels();
         Ok(self.status())
+    }
+
+    /// Disconnects the other VPNs that take all traffic, with the block up first when there's one to keep. If one of
+    /// them can't go, all stay on.
+    pub async fn take_over(&self, opts: Option<vpn_svc::proto::KillOptions>, admin: bool, stopped: impl Fn() -> bool) -> Result<vpn_svc::proto::TakenOver> {
+        use crate::takeover;
+        let slot = self.session.lock().await;
+        if slot.is_some() {
+            bail!("VPN mode is on already");
+        }
+        let found = tokio::task::spawn_blocking(takeover::look).await?;
+        let names: Vec<String> = found.iter().map(|o| o.label.clone()).collect();
+        if !admin || !found.iter().all(takeover::Other::can_end) {
+            return Ok(vpn_svc::proto::TakenOver { off: Vec::new(), left: names });
+        }
+        if found.is_empty() || stopped() {
+            return Ok(Default::default());
+        }
+        let was = self.kill().engaged();
+        if opts.is_some() {
+            self.engage_beside(opts).await?;
+        }
+        let left = tokio::task::spawn_blocking(move || takeover::end(&found)).await?;
+        // The VPN that stayed would have no internet behind the block.
+        if !left.is_empty() && opts.is_some() && !was {
+            let _ = self.kill_event(SessionEvent::Stop);
+        }
+        Ok(vpn_svc::proto::TakenOver { off: names.into_iter().filter(|n| !left.contains(n)).collect(), left })
     }
 
     /// Opens the kill switch for one server's addresses for a while, or closes it again.
@@ -659,6 +692,15 @@ impl Controller {
     }
 
     pub async fn stop(&self) -> Status {
+        self.end(SessionEvent::Stop).await
+    }
+
+    /// `stop`, with the kill switch's block left on.
+    pub async fn hold(&self) -> Status {
+        self.end(SessionEvent::GaveUp).await
+    }
+
+    async fn end(&self, ev: SessionEvent) -> Status {
         self.stopping.fetch_add(1, Ordering::SeqCst);
         self.starting.lock().unwrap_or_else(|e| e.into_inner()).cancel();
         let mut slot = self.session.lock().await;
@@ -669,7 +711,7 @@ impl Controller {
             self.set_status(Status::default());
         }
         // After the session's adapter is gone, so its traffic never leaves another way in between.
-        let _ = self.kill_event(SessionEvent::Stop);
+        let _ = self.kill_event(ev);
         self.stopping.fetch_sub(1, Ordering::SeqCst);
         if stopped && !cfg!(test) {
             // The next connect then doesn't wait for it.
@@ -902,18 +944,21 @@ impl Controller {
     }
 
     async fn engage(&self, opts: Option<vpn_svc::proto::KillOptions>, chained: bool) -> Result<()> {
+        if opts.is_some() {
+            let other = tokio::task::spawn_blocking(|| netenv::adapters().ok().as_deref().and_then(netenv::other_vpn)).await.unwrap_or_default();
+            if let Some(why) = crate::killswitch::refusal(chained, other.as_deref()) {
+                bail!("{why}");
+            }
+        }
+        self.engage_beside(opts).await
+    }
+
+    /// `engage`, also while another VPN is connected. Only for one that is about to go.
+    async fn engage_beside(&self, opts: Option<vpn_svc::proto::KillOptions>) -> Result<()> {
         let Some(opts) = opts else {
             return self.kill_event(SessionEvent::Start(None));
         };
-        let (other, luids) = tokio::task::spawn_blocking(|| {
-            let list = netenv::adapters().ok();
-            (list.as_deref().and_then(netenv::other_vpn), own_luids())
-        })
-        .await
-        .unwrap_or_default();
-        if let Some(why) = crate::killswitch::refusal(chained, other.as_deref()) {
-            bail!("{why}");
-        }
+        let luids = tokio::task::spawn_blocking(own_luids).await.unwrap_or_default();
         // A running session's adapter is let through from the first filter on.
         if let Some(l) = luids {
             let r = self.kill().set_tunnels(l);
@@ -1619,8 +1664,7 @@ fn after_live_next(server_answers: bool, firewall: bool, elapsed: Duration) -> A
 
 /// The addresses and port of the server a running config dials.
 fn server_of(cfg: &serde_json::Value) -> (Vec<std::net::IpAddr>, u16) {
-    let o = &cfg["outbounds"][0];
-    let s = [&o["settings"]["vnext"][0], &o["settings"]["servers"][0]].into_iter().find(|s| s.is_object()).unwrap_or(&serde_json::Value::Null);
+    let s = &cfg["outbounds"][0]["settings"];
     let port = s["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
     let host = s["address"].as_str().unwrap_or_default();
     let ips = match host.trim_matches(['[', ']']).parse() {
@@ -2366,6 +2410,26 @@ mod tests {
         assert!(!c.stop().await.blocking);
         while let Ok(super::Event::Status { status }) = events.try_recv() {
             assert!(!status.blocking);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn the_block_holds_without_a_session_until_a_stop() {
+        use crate::killswitch::{Accept, KillSwitch};
+        let dir = std::env::temp_dir().join(format!("tunray-svc-hold-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let c = super::Controller::new(Ok(dir.clone()));
+        *c.kill() = KillSwitch::new(Box::new(Accept));
+        match c.set_kill_switch(Some(vpn_svc::proto::KillOptions { allow_lan: true })).await {
+            Ok(st) => {
+                assert!(st.blocking && !st.running);
+                assert!(c.set_kill_switch(None).await.is_err(), "only a Stop lifts it");
+                assert!(c.hold().await.blocking && c.status().blocking);
+                assert!(!c.stop().await.blocking);
+            }
+            // Another VPN on the computer that runs the test.
+            Err(e) => assert!(e.to_string().contains(vpn_svc::proto::KILL_SWITCH_OTHER_VPN), "{e:#}"),
         }
         let _ = std::fs::remove_dir_all(dir);
     }

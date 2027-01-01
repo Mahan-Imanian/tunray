@@ -60,6 +60,14 @@ impl Lane {
 
 /// Tried at once in a round, by lane.
 const PER_ROUND: [(Lane, usize); 3] = [(Lane::Wireguard, 12), (Lane::Http2, 10), (Lane::Http3, 8)];
+/// Once something works, a lane where nothing has yet gets this many, and the rest go where it did.
+const FEWEST: usize = 4;
+/// The most a lane gets, by lane. WireGuard tries share one key and disturb each other, so it gets no extra ones.
+const MOST: [usize; 3] = [12, 16, 12];
+/// Misses that show a lane does badly here.
+const LANE_MISSES: usize = 8;
+/// Plain rounds a later round is drawn from.
+const POOL: usize = 8;
 const MAX_ROUNDS: usize = 8;
 /// A round starts this long after the one before, without waiting for its slowest tries to time out.
 const ROUND_GAP: Duration = Duration::from_millis(1200);
@@ -109,7 +117,6 @@ fn h3_addresses(ipv6: bool) -> Vec<(&'static str, u32)> {
 /// The ways in one round tries. The first round starts with WARP's usual endpoints, for networks that filter nothing.
 pub fn round(n: usize, ipv6: bool, rng: &mut impl Rng) -> Vec<Options> {
     let mut out = Vec::new();
-    let host = |rng: &mut _, range: [u8; 3]| Ipv4Addr::new(range[0], range[1], range[2], Rng::random_range(rng, 1..255)).to_string();
     let h3 = h3_addresses(ipv6);
     // Every reliable one each round, then by weight.
     let sure: Vec<&str> = h3.iter().filter(|(_, w)| *w > 1).map(|(a, _)| *a).collect();
@@ -132,7 +139,7 @@ pub fn round(n: usize, ipv6: bool, rng: &mut impl Rng) -> Vec<Options> {
                         address: match (usual, v6) {
                             (true, _) => String::new(),
                             (_, true) => Ipv6Addr::new(0x2606, 0x4700, pick(rng, &[0xd0, 0xd1]), 0, 0, 0, rng.random(), rng.random()).to_string(),
-                            _ => host(rng, WG_RANGES[i % WG_RANGES.len()]),
+                            _ => host(WG_RANGES[i % WG_RANGES.len()], rng),
                         },
                         ..Default::default()
                     }
@@ -148,7 +155,7 @@ pub fn round(n: usize, ipv6: bool, rng: &mut impl Rng) -> Vec<Options> {
                     let address = match (usual, v6) {
                         (true, _) => String::new(),
                         (_, true) => h2_v6_host(rng),
-                        _ => host(rng, H2_RANGES[i % H2_RANGES.len()]),
+                        _ => host(H2_RANGES[i % H2_RANGES.len()], rng),
                     };
                     Options { http2: true, sni: sni.into(), ipv6: v6, address, ..Default::default() }
                 }
@@ -175,13 +182,221 @@ pub fn round(n: usize, ipv6: bool, rng: &mut impl Rng) -> Vec<Options> {
     out
 }
 
+/// More of these in a round once one worked, few for the same reason as below.
+const DECOYS: usize = 2;
+
 /// The HTTP/2 tries of a round that start with a decoy hello, few because each address costs its distance first.
 fn decoys(n: usize, rng: &mut impl Rng) -> Vec<Options> {
-    let mut addresses: Vec<String> = H2_RANGES.iter().map(|r| Ipv4Addr::new(r[0], r[1], r[2], rng.random_range(1..255)).to_string()).collect();
+    let mut addresses: Vec<String> = H2_RANGES.iter().map(|r| host(*r, rng)).collect();
     if n == 0 {
         addresses.push(String::new());
     }
     addresses.into_iter().map(|address| Options { http2: true, sni: crate::decoy::NAME.into(), decoy: true, address, ..Default::default() }).collect()
+}
+
+/// What a try has in common with others, so its result says something about them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Part {
+    /// The address without its host, or the whole one for HTTP/3, which has only a few.
+    Range(String),
+    Port(u16),
+    Name(String),
+    /// Whether it starts with something else, and whether that is a STUN request.
+    Opener(bool, bool),
+    /// Behind a decoy the name isn't what the filter sees, so these are only like each other.
+    Decoy,
+}
+
+impl Part {
+    /// How many misses halve its chance. A blocked port fails every time, while a good name or range still misses often,
+    /// since filters let it through on some addresses only.
+    fn patience(&self, lane: Lane) -> f64 {
+        match self {
+            Part::Port(_) if lane == Lane::Wireguard => 1.0,
+            Part::Port(_) => 3.0,
+            _ => 10.0,
+        }
+    }
+}
+
+fn parts(o: &Options) -> Vec<(Lane, Part)> {
+    let lane = Lane::of(o);
+    if o.decoy {
+        return vec![(lane, Part::Decoy)];
+    }
+    let range = match o.address.parse() {
+        Ok(IpAddr::V4(a)) if lane != Lane::Http3 => format!("{:?}", &a.octets()[..3]),
+        Ok(IpAddr::V6(a)) if lane != Lane::Http3 => format!("{:?}", &a.segments()[..3]),
+        _ => o.address.clone(),
+    };
+    let mut parts = vec![Part::Range(range)];
+    if lane != Lane::Http2 {
+        parts.extend([Part::Port(o.port), Part::Opener(o.opener, o.stun)]);
+    }
+    if lane != Lane::Wireguard {
+        parts.push(Part::Name(o.sni.clone()));
+    }
+    parts.into_iter().map(|p| (lane, p)).collect()
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Tally {
+    ok: f64,
+    missed: f64,
+    waiting: f64,
+}
+
+impl Tally {
+    /// How likely this is to work, from 0 to 1. A try still waiting counts like a miss until it ends, so the next ones look
+    /// elsewhere meanwhile.
+    fn chance(self, patience: f64) -> f64 {
+        let good = self.ok + patience;
+        good / (good + self.missed + self.waiting)
+    }
+}
+
+/// What the rounds so far showed.
+#[derive(Debug, Default)]
+struct Learned {
+    parts: std::collections::HashMap<(Lane, Part), Tally>,
+    hits: Vec<Options>,
+    /// The servers tried, by id.
+    seen: std::collections::HashSet<String>,
+}
+
+impl Learned {
+    fn started(&mut self, o: &Options) {
+        for p in parts(o) {
+            self.parts.entry(p).or_default().waiting += 1.0;
+        }
+    }
+
+    /// `ok` is None for a try that was stopped.
+    fn ended(&mut self, o: &Options, ok: Option<bool>) {
+        for p in parts(o) {
+            let t = self.parts.entry(p).or_default();
+            t.waiting = (t.waiting - 1.0).max(0.0);
+            match ok {
+                Some(true) => t.ok += 1.0,
+                Some(false) => t.missed += 1.0,
+                None => {}
+            }
+        }
+        if ok == Some(true) {
+            self.hits.push(o.clone());
+        }
+    }
+
+    /// Cubed, so what keeps missing gets fewer tries, though never none.
+    fn weight(&self, o: &Options) -> f64 {
+        parts(o).iter().map(|p| self.parts.get(p).copied().unwrap_or_default().chance(p.1.patience(p.0))).product::<f64>().powi(3)
+    }
+
+    /// How many tries a lane gets next. They only move once something works, since silence so far may just be slow.
+    fn shares(&self, lanes: &[LaneCount; 3]) -> [usize; 3] {
+        let mut shares = PER_ROUND.map(|(_, n)| n);
+        let open = |l: &LaneCount| l.ok > 0 && l.ok < ENOUGH;
+        if !lanes.iter().any(open) {
+            return shares;
+        }
+        let mut spare = 0;
+        for (share, l) in shares.iter_mut().zip(lanes) {
+            if l.ok == 0 && l.tried >= LANE_MISSES {
+                spare += *share - FEWEST;
+                *share = FEWEST;
+            }
+        }
+        for ((share, l), most) in shares.iter_mut().zip(lanes).zip(MOST) {
+            if open(l) {
+                let more = spare.min(most - *share);
+                *share += more;
+                spare -= more;
+            }
+        }
+        shares
+    }
+
+    /// The next round. A lane keeps to the plain rounds until something works there, except for WireGuard, whose many
+    /// ports are worth trying once each. The rest is drawn from several plain rounds by how well their parts did, and half
+    /// of a lane that works stays close to what worked.
+    fn round(&self, n: usize, ipv6: bool, lanes: &[LaneCount; 3], rng: &mut impl Rng) -> Vec<Options> {
+        if n == 0 {
+            return round(n, ipv6, rng);
+        }
+        let mut plain = round(n, ipv6, rng);
+        let mut pool: Vec<(Options, f64)> = (0..POOL)
+            .flat_map(|k| round(n + k, ipv6, rng))
+            .map(|o| {
+                let w = self.weight(&o);
+                (o, w)
+            })
+            .collect();
+        let mut out: Vec<Options> = Vec::new();
+        for (lane, share) in Lane::ALL.into_iter().zip(self.shares(lanes)) {
+            let start = out.len();
+            let hits: Vec<&Options> = self.hits.iter().filter(|o| Lane::of(o) == lane).collect();
+            if hits.is_empty() && lane != Lane::Wireguard {
+                out.extend(plain.extract_if(.., |o| Lane::of(o) == lane).take(share));
+                continue;
+            }
+            if !hits.is_empty() {
+                let (mut i, mut decoys) = (0, 0);
+                while out.len() - start < share / 2 && i < share {
+                    let hit = hits[i % hits.len()];
+                    i += 1;
+                    decoys += usize::from(hit.decoy);
+                    if !hit.decoy || decoys <= DECOYS {
+                        out.push(near(hit, rng));
+                    }
+                }
+            }
+            let mut of: Vec<(Options, f64)> = pool.extract_if(.., |(o, _)| Lane::of(o) == lane).collect();
+            while out.len() - start < share && !of.is_empty() {
+                let Ok(i) = rand::distr::weighted::WeightedIndex::new(of.iter().map(|(_, w)| *w)).map(|d| rng.sample(d)) else { break };
+                let (o, _) = of.swap_remove(i);
+                if !out.contains(&o) {
+                    out.push(o);
+                }
+            }
+        }
+        out.shuffle(rng);
+        out
+    }
+}
+
+/// Another try like one that worked: the same way in to another host, or for HTTP/3 to another address or port.
+fn near(hit: &Options, rng: &mut impl Rng) -> Options {
+    let mut o = hit.clone();
+    match Lane::of(hit) {
+        Lane::Http3 => {
+            if rng.random() {
+                o.port = pick(rng, &H3_PORTS);
+            } else {
+                o.address = pick(rng, &h3_addresses(hit.ipv6)).0.into();
+                o.ipv6 = o.address.contains(':');
+            }
+        }
+        lane => {
+            let ranges: &[[u8; 3]] = if lane == Lane::Wireguard { &WG_RANGES } else { &H2_RANGES };
+            o.address = match hit.address.parse() {
+                Ok(IpAddr::V6(_)) if lane == Lane::Http2 => h2_v6_host(rng),
+                Ok(IpAddr::V6(a)) => {
+                    let s = a.segments();
+                    Ipv6Addr::new(s[0], s[1], s[2], 0, 0, 0, rng.random(), rng.random()).to_string()
+                }
+                Ok(IpAddr::V4(a)) => host([a.octets()[0], a.octets()[1], a.octets()[2]], rng),
+                // The usual address, which has no host to change.
+                Err(_) => host(pick(rng, ranges), rng),
+            };
+            o.ipv6 = o.address.contains(':');
+            o.second = false;
+        }
+    }
+    o
+}
+
+fn host(range: [u8; 3], rng: &mut impl Rng) -> String {
+    Ipv4Addr::new(range[0], range[1], range[2], rng.random_range(1..255)).to_string()
 }
 
 /// A random host in HTTP/2's IPv6 range, never its first two.
@@ -341,7 +556,7 @@ impl Scan<'_> {
         use futures::StreamExt;
         let mut lanes = [LaneCount::default(); 3];
         let mut hits: Vec<(Options, u32)> = Vec::new();
-        let mut seen = std::collections::HashSet::new();
+        let mut learned = Learned::default();
         on(Progress::Search(lanes));
         // Ends the tries still open once enough is known.
         let stop = self.cancel.child_token();
@@ -351,7 +566,7 @@ impl Scan<'_> {
         let (mut hit_at, mut enough_at) = (None::<Instant>, None::<Instant>);
         loop {
             if n < MAX_ROUNDS && Instant::now() >= next_at {
-                let tries = self.tries(n, &lanes, &mut seen);
+                let tries = self.tries(n, &lanes, &mut learned);
                 if !tries.is_empty() {
                     running.push(self.try_all(tries, tx.clone(), stop.clone()));
                 }
@@ -363,6 +578,10 @@ impl Scan<'_> {
                 () = self.cancel.cancelled() => break,
                 Some((o, outcome)) = rx.recv() => {
                     let l = &mut lanes[Lane::of(&o) as usize];
+                    learned.ended(&o, match outcome {
+                        Outcome::Cancelled => None,
+                        _ => Some(matches!(outcome, Outcome::Ok { .. })),
+                    });
                     match outcome {
                         Outcome::Cancelled => continue,
                         Outcome::Ok { ms } => {
@@ -398,18 +617,19 @@ impl Scan<'_> {
     }
 
     /// The servers one round tries. A lane with enough answers leaves the line to the others.
-    fn tries(&self, n: usize, lanes: &[LaneCount; 3], seen: &mut std::collections::HashSet<String>) -> Vec<(Profile, Options)> {
+    fn tries(&self, n: usize, lanes: &[LaneCount; 3], learned: &mut Learned) -> Vec<(Profile, Options)> {
         let mut tries: Vec<(Profile, Options)> = Vec::new();
         let known = self.known.iter().filter(|o| n == 0 && (self.ipv6 || !o.ipv6) && (self.decoy || !o.decoy)).cloned();
         let decoys = if self.decoy { decoys(n, &mut rand::rng()) } else { Vec::new() };
-        for o in known.chain(round(n, self.ipv6, &mut rand::rng())).chain(decoys) {
+        for o in known.chain(learned.round(n, self.ipv6, lanes, &mut rand::rng())).chain(decoys) {
             if lanes[Lane::of(&o) as usize].ok >= ENOUGH {
                 continue;
             }
             if let Some(p) = self.server(&o)
-                && (Lane::of(&o) == Lane::Http3 || seen.insert(p.id.clone()))
+                && (Lane::of(&o) == Lane::Http3 || learned.seen.insert(p.id.clone()))
                 && !tries.iter().any(|(q, _)| q.id == p.id)
             {
+                learned.started(&o);
                 tries.push((p, o));
             }
         }
@@ -528,6 +748,214 @@ mod tests {
 
     fn count(ok: usize) -> LaneCount {
         LaneCount { tried: 14, ok, best_ms: None }
+    }
+
+    /// A network that lets some ways in through. `chance` is how likely one is to work there.
+    struct Net {
+        name: &'static str,
+        chance: fn(&Options) -> f64,
+        /// A blocked TLS name is refused at once, as an injected reset does. Otherwise it times out.
+        refuses: bool,
+    }
+
+    /// The same way in always gets the same draw, between 0 and 1.
+    fn draw(what: impl std::hash::Hash) -> f64 {
+        use std::hash::Hasher;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        what.hash(&mut h);
+        h.finish() as f64 / u64::MAX as f64
+    }
+
+    fn yes(b: bool) -> f64 {
+        if b { 1.0 } else { 0.0 }
+    }
+
+    const NETS: [Net; 11] = [
+        Net { name: "nothing is filtered", chance: |_| 0.95, refuses: false },
+        Net {
+            name: "a mixed line like a home one",
+            chance: |o| match Lane::of(o) {
+                Lane::Wireguard => yes(o.opener && !o.stun && draw((&o.address, o.port)) < 0.3) * 0.8,
+                Lane::Http2 => yes(draw((&o.address, &o.sni)) < if o.sni == NAMES[0] { 0.6 } else { 0.1 }) * 0.6,
+                Lane::Http3 => 0.0,
+            },
+            refuses: true,
+        },
+        Net { name: "one WireGuard port", chance: |o| yes(o.wireguard && o.port == 7559) * 0.8, refuses: false },
+        Net { name: "one WireGuard range, one in five", chance: |o| yes(o.wireguard && o.address.starts_with("188.114.98.")) * 0.2, refuses: false },
+        Net { name: "one HTTP/2 name", chance: |o| yes(o.http2 && o.sni == "www.python.org") * 0.7, refuses: true },
+        Net { name: "the usual name on one address in ten", chance: |o| yes(o.http2 && o.sni == NAMES[0] && draw(&o.address) < 0.1) * 0.8, refuses: false },
+        Net { name: "a name in one HTTP/2 range", chance: |o| yes(o.http2 && o.sni == "www.digikala.com" && o.address.starts_with("162.159.199.")) * 0.7, refuses: false },
+        Net { name: "HTTP/3 with STUN, off 443", chance: |o| yes(Lane::of(o) == Lane::Http3 && o.opener && o.port != 443) * 0.5, refuses: false },
+        Net { name: "one HTTP/3 port", chance: |o| yes(Lane::of(o) == Lane::Http3 && o.opener && o.port == 8443) * 0.6, refuses: false },
+        Net { name: "one try in thirty, anywhere", chance: |_| 1.0 / 30.0, refuses: false },
+        Net { name: "nothing works", chance: |_| 0.0, refuses: true },
+    ];
+
+    #[derive(Debug, Default)]
+    struct Result {
+        first: Option<u32>,
+        end: u32,
+        tried: usize,
+        hits: usize,
+        lanes: usize,
+    }
+
+    /// One search on a made-up clock, with the real one's rounds, waits and limits.
+    fn simulate(net: &Net, learns: bool, rng: &mut impl Rng) -> Result {
+        let mut lanes = [LaneCount::default(); 3];
+        let mut learned = Learned::default();
+        let mut seen = std::collections::HashSet::new();
+        let mut open: Vec<(u32, Options, bool)> = Vec::new();
+        let (mut n, mut enough, mut r) = (0, None::<u32>, Result::default());
+        for now in (0..).step_by(50) {
+            if n < MAX_ROUNDS && now >= n as u32 * ROUND_GAP.as_millis() as u32 {
+                let next = if learns { learned.round(n, false, &lanes, rng) } else { round(n, false, rng) };
+                for o in next {
+                    if lanes[Lane::of(&o) as usize].ok >= ENOUGH || (!seen.insert(format!("{o:?}")) && Lane::of(&o) != Lane::Http3) {
+                        continue;
+                    }
+                    let ok = rng.random_bool((net.chance)(&o));
+                    let ms = if ok {
+                        rng.random_range(500..2500)
+                    } else if net.refuses && o.http2 {
+                        300
+                    } else {
+                        PROBE_TIMEOUT.as_millis() as u32
+                    };
+                    learned.started(&o);
+                    r.tried += 1;
+                    open.push((now + ms, o, ok));
+                }
+                n += 1;
+            }
+            for (_, o, ok) in open.extract_if(.., |(at, ..)| *at <= now) {
+                let l = &mut lanes[Lane::of(&o) as usize];
+                l.tried += 1;
+                l.ok += usize::from(ok);
+                learned.ended(&o, Some(ok));
+                if ok {
+                    r.first.get_or_insert(now);
+                    r.hits += 1;
+                    if l.ok >= ENOUGH {
+                        enough.get_or_insert(now);
+                    }
+                }
+            }
+            r.end = now;
+            let since = |t: Option<u32>| t.map(|t| Duration::from_millis((now - t).into()));
+            if settled(&lanes, since(r.first), since(enough), |_| true) || (open.is_empty() && n >= MAX_ROUNDS) {
+                break;
+            }
+        }
+        r.lanes = lanes.iter().filter(|l| l.ok > 0).count();
+        r
+    }
+
+    struct Summary {
+        /// Out of 1.
+        found: f64,
+        median: u32,
+        p90: u32,
+        end: f64,
+        tried: f64,
+        hits: f64,
+        lanes: f64,
+    }
+
+    /// The times of the first hit count a search that found nothing as its whole length.
+    fn many(net: &Net, learns: bool, runs: usize) -> Summary {
+        use rand::SeedableRng;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(7);
+        let all: Vec<Result> = (0..runs).map(|_| simulate(net, learns, &mut rng)).collect();
+        let mut first: Vec<u32> = all.iter().map(|r| r.first.unwrap_or(r.end)).collect();
+        first.sort_unstable();
+        let mean = |f: fn(&Result) -> f64| all.iter().map(f).sum::<f64>() / runs as f64;
+        Summary {
+            found: mean(|r| yes(r.first.is_some())),
+            median: first[runs / 2],
+            p90: first[runs * 9 / 10],
+            end: mean(|r| r.end.into()),
+            tried: mean(|r| r.tried as f64),
+            hits: mean(|r| r.hits as f64),
+            lanes: mean(|r| r.lanes as f64),
+        }
+    }
+
+    #[test]
+    #[ignore = "prints how plain and learning rounds do on made-up networks"]
+    fn compare_plain_and_learning_rounds() {
+        let all: Vec<_> =
+            std::thread::scope(|t| NETS.iter().map(|net| t.spawn(|| [false, true].map(|learns| many(net, learns, 3000)))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
+        for (net, both) in NETS.iter().zip(all) {
+            println!("{}", net.name);
+            for (learns, s) in [false, true].into_iter().zip(both) {
+                println!(
+                    "  {:<8} found {:>5.1}%  first {:>5} ms, 9 in 10 by {:>5} ms  ends {:>5.0} ms  tries {:>5.1}  hits {:>4.1}  kinds {:.2}",
+                    if learns { "learning" } else { "plain" },
+                    s.found * 100.0,
+                    s.median,
+                    s.p90,
+                    s.end,
+                    s.tried,
+                    s.hits,
+                    s.lanes
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_scan_learns_what_gets_through() {
+        let on = |name: &str| {
+            let net = NETS.iter().find(|n| n.name == name).unwrap();
+            [false, true].map(|learns| many(net, learns, 300))
+        };
+        let [plain, learning] = on("one WireGuard port");
+        assert!(learning.found > plain.found + 0.1, "{} vs {}", learning.found, plain.found);
+        let [plain, learning] = on("one HTTP/2 name");
+        assert!(learning.hits > plain.hits * 1.5 && learning.tried < plain.tried);
+        let [plain, learning] = on("the usual name on one address in ten");
+        assert!(learning.found > plain.found - 0.05, "a good name isn't given up after a few misses");
+    }
+
+    #[test]
+    fn tries_move_to_what_works_and_no_lane_is_dropped() {
+        let mut rng = rand::rng();
+        let lane = |tried, ok| LaneCount { tried, ok, best_ms: None };
+        let learned = Learned::default();
+        let plain = PER_ROUND.map(|(_, n)| n);
+        assert_eq!(learned.shares(&[lane(30, 0), lane(30, 0), lane(30, 0)]), plain, "nothing works yet, so nothing moves");
+        assert_eq!(learned.shares(&[lane(2, 0), lane(5, 1), lane(3, 0)]), plain, "too early to tell");
+        assert_eq!(learned.shares(&[lane(12, 0), lane(5, 1), lane(8, 0)]), [FEWEST, 16, FEWEST]);
+        assert_eq!(learned.shares(&[lane(5, 1), lane(12, 0), lane(8, 0)]), [12, FEWEST, FEWEST], "WireGuard gets no extra tries");
+
+        let hit = Options { http2: true, sni: "www.python.org".into(), address: "162.159.199.9".into(), ..Default::default() };
+        let decoy = Options { decoy: true, sni: crate::decoy::NAME.into(), ..hit.clone() };
+        for (hit, near) in [(hit, 5..=16), (decoy, 1..=DECOYS)] {
+            let mut learned = Learned::default();
+            learned.started(&hit);
+            learned.ended(&hit, Some(true));
+            let r = learned.round(2, false, &[lane(4, 0), lane(4, 1), lane(4, 0)], &mut rng);
+            assert!(r.len() <= plain.iter().sum());
+            let like = r.iter().filter(|o| o.http2 && o.sni == hit.sni && o.decoy == hit.decoy && o.address.starts_with("162.159.199.")).count();
+            assert!(near.contains(&like), "{like} near {hit:?}");
+            assert!(Lane::ALL.iter().all(|l| r.iter().filter(|o| Lane::of(o) == *l).count() >= FEWEST));
+        }
+    }
+
+    #[test]
+    fn a_stopped_try_teaches_nothing() {
+        let o = Options { wireguard: true, port: 500, ..Default::default() };
+        let mut learned = Learned::default();
+        let fresh = learned.weight(&o);
+        learned.started(&o);
+        assert!(learned.weight(&o) < fresh, "the next ones look elsewhere while it runs");
+        learned.ended(&o, None);
+        assert_eq!(learned.weight(&o), fresh);
+        learned.started(&o);
+        learned.ended(&o, Some(false));
+        assert!(learned.weight(&o) < fresh && learned.weight(&o) > 0.0);
     }
 
     #[test]
@@ -656,10 +1084,10 @@ mod tests {
         let k = Keys { private_key: "a".into(), public_key: warp::WG_PEER.into(), address: vec!["172.16.0.2/32".into()], reserved: vec![1, 2, 3] };
         let (keys, cancel) = (KeySet { wireguard: Some(k), masque: None }, CancellationToken::new());
         let scan = Scan { bin: Path::new(""), keys: &keys, probe: "", known: &known, interface: None, ipv6: false, decoy: false, cancel: &cancel };
-        let mut seen = Default::default();
-        assert_eq!(scan.tries(0, &Default::default(), &mut seen)[0].1, known[0]);
-        assert!(scan.tries(1, &Default::default(), &mut seen).iter().all(|(_, o)| *o != known[0]), "once is enough");
-        assert!(scan.tries(1, &[count(3), count(0), count(0)], &mut seen).is_empty(), "a lane with enough is done, and the others have no keys");
+        let mut learned = Learned::default();
+        assert_eq!(scan.tries(0, &Default::default(), &mut learned)[0].1, known[0]);
+        assert!(scan.tries(1, &Default::default(), &mut learned).iter().all(|(_, o)| *o != known[0]), "once is enough");
+        assert!(scan.tries(1, &[count(3), count(0), count(0)], &mut learned).is_empty(), "a lane with enough is done, and the others have no keys");
     }
 
     #[test]

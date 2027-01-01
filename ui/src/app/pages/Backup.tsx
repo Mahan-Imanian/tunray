@@ -182,20 +182,15 @@ export function BackupPanel({ ctx, rules, onRestored }: { ctx: PageCtx; rules: n
         }}
       >
       <div className="bk" id="set-backup">
-        <div className="bk-stage">
-          <dl className="bk-paper">
-            <div className="bk-name" dir="ltr">
-              tunray-backup
+        <dl className="bk-sum">
+          {rows.map(([name, value]) => (
+            <div key={name}>
+              <dd>{value}</dd>
+              <dt>{name}</dt>
             </div>
-            {rows.map(([name, value]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        <div className="bk-save">
+          ))}
+        </dl>
+        <div className="bk-act">
           <p>{t("Saved as one file in your Downloads folder. It holds your servers' passwords and keys, so keep it private. OpenVPN passwords and the local-port password are left out.")}</p>
           <button type="button" className="btn primary" disabled={ctx.engineDown} aria-disabled={busy != null || undefined} onClick={() => !disabled && void save()}>
             {busy === 'save' && <Loader2 size={14} className="animate-spin" aria-hidden />}
@@ -204,7 +199,10 @@ export function BackupPanel({ ctx, rules, onRestored }: { ctx: PageCtx; rules: n
         </div>
       </div>
       <div className="bk-drop" id="set-restore">
-        <span>{t('Have a backup? Drop the file here. You see what it holds before anything changes.')}</span>
+        <span>
+          <b>{t('Restore from a file')}</b>
+          <small>{t('Choose a backup or drop it here. You see what it holds before anything changes.')}</small>
+        </span>
         <button type="button" className="btn ghost" disabled={ctx.engineDown} aria-disabled={busy != null || undefined} onClick={() => !disabled && picker.current?.click()}>
           {busy === 'restore' && <Loader2 size={14} className="animate-spin" aria-hidden />}
           {busy === 'restore' ? t('Restoring…') : t('Choose a file…')}

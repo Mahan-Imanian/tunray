@@ -222,6 +222,7 @@ export function ConnModule(p: {
   blocked?: boolean
   /** VPN mode went off and TunRay keeps trying to turn it back on. */
   retrying?: boolean
+  gaveUp?: boolean
   compact?: boolean
   /** The step an OpenVPN start has reached, shown under the server while connecting. */
   stage?: StartStage | null
@@ -235,9 +236,9 @@ export function ConnModule(p: {
 }) {
   const { phase, server } = p
   const top = useRef<HTMLDivElement>(null)
-  useEdges(top, `${phase} ${p.conflicts.length} ${!!p.blocked} ${!!p.retrying} ${!!p.rail} ${!!p.compact}`)
+  useEdges(top, `${phase} ${p.conflicts.length} ${!!p.blocked} ${!!p.retrying} ${!!p.gaveUp} ${!!p.rail} ${!!p.compact}`)
   const box = useRef<HTMLElement>(null)
-  const shape = `${phase} ${p.conflicts.length} ${!!p.blocked} ${!!p.retrying}`
+  const shape = `${phase} ${p.conflicts.length} ${!!p.blocked} ${!!p.retrying} ${!!p.gaveUp}`
   useLayoutEffect(() => {
     const el = box.current
     if (!el || p.compact || p.rail) return
@@ -248,6 +249,7 @@ export function ConnModule(p: {
   const shown: Phase = p.switching ? 'on' : phase
   const blocked = !!p.blocked && phase === 'off' && !p.linkLost
   const retrying = !!p.retrying && phase === 'off' && !p.linkLost
+  const keepsTrying = p.mode === 'vpn' ? t('TunRay keeps trying to turn VPN mode back on.') : t('TunRay keeps trying to connect again.')
 
   const title = p.linkLost ? t('Reconnecting to the engine…') : p.serviceLost && phase === 'on' ? t('Checking VPN mode…') : phase === 'connecting' ? (p.switching ? t('Switching…') : t('Connecting…')) : phase === 'on' ? (p.mode === 'vpn' ? t('Protected') : t('Connected')) : blocked ? t('Traffic blocked') : t('Not protected')
   const serverSub = p.linkLost ? '' : phase === 'connecting' ? (stageLine(p.stage) ?? t('Checking it answers…')) : phase === 'on' ? `${server?.security === 'REALITY' ? 'REALITY' : server?.protocol ?? ''} · ${server?.transport ?? ''} · ${ms(p.verifiedMs ?? server?.delay ?? '–')}` : server ? (server.delay != null ? t('Ready · {ms} ms', { ms: server.delay }) : server.result === 'failed' ? t('Failed the last test') : t('Ready, not tested yet')) : t('Pick a server to connect')
@@ -287,7 +289,7 @@ export function ConnModule(p: {
           </button>
         )}
         {retrying && (
-          <button className="cm-lift" onClick={p.onDisconnect} title={t('TunRay keeps trying to turn VPN mode back on.')}>
+          <button className="cm-lift" onClick={p.onDisconnect} title={keepsTrying}>
             {t('Stop trying')}
           </button>
         )}
@@ -308,8 +310,8 @@ export function ConnModule(p: {
       <div className="cm-in" ref={top}>
         <ConflictRow conflicts={p.conflicts} />
         {head}
-        {blocked && <p className="cm-block">{t('The kill switch blocks traffic until VPN mode runs again.')}</p>}
-        {retrying && <p className="cm-block">{t('TunRay keeps trying to turn VPN mode back on.')}</p>}
+        {blocked && <p className="cm-block">{p.gaveUp ? t('TunRay stopped trying to reconnect. The internet stays blocked until you connect, disconnect or turn off the kill switch.') : t('The kill switch blocks traffic until VPN mode runs again.')}</p>}
+        {retrying && <p className="cm-block">{keepsTrying}</p>}
         <ol className={`route ${p.linkLost ? 'off' : phase}`} aria-label={t('Traffic path')}>
           <li>
             <b>{phase === 'on' && mode === 'ports' ? t('Apps you set up') : t('This PC')}</b>

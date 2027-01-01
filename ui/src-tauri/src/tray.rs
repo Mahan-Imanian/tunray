@@ -29,6 +29,7 @@ const TEXT: &[(&str, &str)] = &[
     ("update", "Restart to update to {version}"),
     ("tip_on", "TunRay · Connected through {name}"),
     ("tip_blocked", "TunRay · Blocked until VPN mode reconnects"),
+    ("tip_stopped", "TunRay · Blocked by the kill switch"),
     ("tip_off", "TunRay · Not protected"),
     ("tip_speed", "Down {down} · Up {up}"),
     ("the_server", "the server"),
@@ -38,8 +39,13 @@ const TEXT: &[(&str, &str)] = &[
     ("switched_body", "Still connected · {mode}{ms}"),
     ("disconnected", "TunRay disconnected"),
     ("disconnected_body", "Traffic now goes out directly, without the VPN."),
+    ("retrying", "TunRay is reconnecting"),
+    ("retrying_body", "VPN mode stopped, and traffic goes out directly until it's back."),
     ("blocking", "TunRay is blocking traffic"),
     ("blocking_body", "The kill switch blocks traffic until VPN mode runs again or you disconnect."),
+    ("gave_up", "TunRay stopped trying to reconnect"),
+    ("gave_up_body", "Traffic goes out directly, without the VPN. Connect to try again."),
+    ("gave_up_blocked_body", "The internet stays blocked until you connect, disconnect or turn off the kill switch."),
     ("failed", "{name} didn't connect"),
     ("failed_body", "Open TunRay to see why."),
     ("mode_failed", "TunRay didn't change the mode"),
@@ -157,6 +163,8 @@ pub struct Conn {
     pub blocked: bool,
     /// VPN mode is off and TunRay keeps trying to turn it back on, so Disconnect ends that.
     pub retrying: bool,
+    /// TunRay stopped trying. The kill switch may still block.
+    pub gave_up: bool,
     pub live: Option<String>,
     pub mode: Mode,
     /// Whole PC is wanted. It stays set under VPN mode, so leaving VPN mode for App ports has to clear it.
@@ -202,6 +210,7 @@ impl Conn {
             connecting: phase == Some("connecting"),
             blocked: !on && conn["blocked"].as_bool() == Some(true),
             retrying: !on && conn["retrying"].as_bool() == Some(true),
+            gave_up: !on && conn["gave_up"].as_bool() == Some(true),
             live: if on { conn["live_id"].as_str().map(String::from) } else { None },
             mode,
             system_proxy: conn["system_proxy"].as_bool() == Some(true),
@@ -335,7 +344,7 @@ pub fn view(l: &Labels, e: &Conn, recent: &[String], update: Option<&str>, rates
             None => tip,
         }
     } else if e.blocked {
-        l.get("tip_blocked").to_string()
+        l.get(if e.gave_up { "tip_stopped" } else { "tip_blocked" }).to_string()
     } else {
         l.get("tip_off").to_string()
     };
@@ -371,7 +380,7 @@ struct Live {
 }
 
 static LIVE: Mutex<Live> = Mutex::new(Live {
-    conn: Conn { servers: Vec::new(), on: false, connecting: false, blocked: false, retrying: false, live: None, mode: Mode::Ports, system_proxy: false, verified_ms: None },
+    conn: Conn { servers: Vec::new(), on: false, connecting: false, blocked: false, retrying: false, gave_up: false, live: None, mode: Mode::Ports, system_proxy: false, verified_ms: None },
     shown: None,
     menus: Vec::new(),
     rates: None,
@@ -859,6 +868,8 @@ mod tests {
         assert_eq!(blocked.toggle, "Disconnect");
         assert!(blocked.can_connect);
         assert_eq!(blocked.modes.iter().map(|m| m.2).collect::<Vec<_>>(), [false, false, true]);
+        let stopped = view(&l, &Conn { blocked: true, gave_up: true, mode: Mode::Vpn, ..engine_with(vec![]) }, &[], None, None);
+        assert_eq!((stopped.toggle.as_str(), stopped.tip.as_str()), ("Disconnect", "TunRay · Blocked by the kill switch"));
         // VPN mode is being brought back: Disconnect ends that, and traffic isn't protected.
         let retrying = view(&l, &Conn { retrying: true, mode: Mode::Vpn, ..engine_with(vec![]) }, &[], None, None);
         assert_eq!((retrying.toggle.as_str(), retrying.tip.as_str()), ("Disconnect", "TunRay · Not protected"));

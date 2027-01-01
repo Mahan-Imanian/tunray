@@ -39,7 +39,7 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
   const avg = okPoints.length ? Math.round(okPoints.reduce((a, h) => a + h.ms, 0) / okPoints.length) : null
   const misses = health.length - okPoints.length
   const top = useMemo(() => [...ctx.activity.values()].filter((a) => a.outbound !== 'dns-out').sort((a, b) => b.count - a.count).slice(0, 6), [ctx.activity])
-  const testing = snap?.testing && !snap.testing.background ? snap.testing : null
+  const testing = !!snap?.testing && !snap.testing.background
 
   const tr = ctx.traffic
   // Before the first reading, the engine's last totals stand in.
@@ -99,8 +99,8 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               </button>
             )}
           </div>
-          {blocked && <p className="hero-block" role="status">{t('The kill switch blocks traffic until VPN mode runs again. Connect to try now, or disconnect to let traffic out directly.')}</p>}
-          {retrying && <p className="hero-block" role="status">{t('TunRay keeps trying to turn VPN mode back on.')}</p>}
+          {blocked && <p className="hero-block" role="status">{conn?.gave_up ? t('TunRay stopped trying to reconnect. The internet stays blocked until you connect, disconnect or turn off the kill switch.') : t('The kill switch blocks traffic until VPN mode runs again. Connect to try now, or disconnect to let traffic out directly.')}</p>}
+          {retrying && <p className="hero-block" role="status">{modeOf(conn) === 'vpn' ? t('TunRay keeps trying to turn VPN mode back on.') : t('TunRay keeps trying to connect again.')}</p>}
           <ol className={`hroute ${ctx.linkLost ? 'off' : phase}`} aria-label={t('Traffic path')}>
             <li>
               <b>{on && modeOf(conn) === 'ports' ? t('Apps you set up') : t('This PC')}</b>
@@ -240,9 +240,9 @@ export default function Overview({ ctx }: { ctx: PageCtx }) {
               {(['ok', 'slow', 'failed', 'untested'] as const).map((k) => (counts[k] ? <i key={k} style={{ flex: counts[k], background: k === 'untested' ? 'var(--fg-18)' : RES[k].fg }} /> : null))}
             </div>
             <div className="card-actions">
-              <button className="btn ghost" onClick={ctx.testAll} disabled={testing != null || ctx.engineDown || servers.length === 0}>
+              <button className="btn ghost" onClick={() => (ctx.testAll(), ctx.go('servers'))} disabled={testing || ctx.engineDown || servers.length === 0}>
                 <Play size={14} aria-hidden />
-                {testing ? t('Testing {done} of {total}', { done: testing.done, total: testing.total }) : t('Test all')}
+                {t('Test all')}
               </button>
               <button className="btn link" onClick={() => ctx.go('servers')}>
                 {t('Open servers')} <ArrowRight size={14} aria-hidden />

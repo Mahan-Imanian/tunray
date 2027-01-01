@@ -65,11 +65,59 @@ Section "-TunRayCheckPc"
   ${EndIf}
 SectionEnd
 
-; Stops a running TunRay before files change: asks the engine to shut down (restoring the Windows proxy), then kills what is left.
-; The encoded command writes {"type":"shutdown"} to the engine's pipe for this user.
-!macro TUNRAY_STOP_APP
-  nsExec::Exec 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand JABwAD0AWwBJAE8ALgBQAGkAcABlAHMALgBOAGEAbQBlAGQAUABpAHAAZQBDAGwAaQBlAG4AdABTAHQAcgBlAGEAbQBdADoAOgBuAGUAdwAoACIALgAiACwAIgB0AHUAbgByAGEAeQAuACIAKwAoACQAZQBuAHYAOgBVAFMARQBSAE4AQQBNAEUAIAAtAHIAZQBwAGwAYQBjAGUAIAAiAFsAXgBBAC0AWgBhAC0AegAwAC0AOQBdACIALAAiAF8AIgApACwAMwApADsAdAByAHkAewAkAHAALgBDAG8AbgBuAGUAYwB0ACgAMQA1ADAAMAApADsAJAB3AD0AWwBJAE8ALgBTAHQAcgBlAGEAbQBXAHIAaQB0AGUAcgBdADoAOgBuAGUAdwAoACQAcAApADsAJAB3AC4AQQB1AHQAbwBGAGwAdQBzAGgAPQAxADsAJAB3AC4AVwByAGkAdABlAEwAaQBuAGUAKAAiAHsAIgAiAGkAZAAiACIAOgAxACwAIgAiAHIAZQBxACIAIgA6AHsAIgAiAHQAeQBwAGUAIgAiADoAIgAiAHMAaAB1AHQAZABvAHcAbgAiACIAfQB9ACIAKQA7AHMAbABlAGUAcAAgADIALgA1AH0AYwBhAHQAYwBoAHsAfQA='
+; $0 is 1 when no program with that name runs, and 0 when one does. A process check that can't even find a part of Windows
+; that always runs doesn't work here, so its answer counts as running.
+!macro TUNRAY_IS_RUNNING NAME
+  nsis_tauri_utils::FindProcess "csrss.exe"
   Pop $0
+  ${If} $0 = 0
+    nsis_tauri_utils::FindProcess "${NAME}"
+    Pop $0
+  ${Else}
+    StrCpy $0 0
+  ${EndIf}
+!macroend
+
+; Stops the install before any file changes when FILE is still in use. A silent install would skip the locked file and
+; call that a success, with half of the old version left.
+!macro TUNRAY_NOT_IN_USE FILE
+  !define UniqueID ${__COUNTER__}
+  ${If} ${FileExists} "${FILE}"
+    StrCpy $R8 0
+    try_${UniqueID}:
+      ClearErrors
+      FileOpen $R9 "${FILE}" a
+      ${IfNot} ${Errors}
+        FileClose $R9
+        Goto free_${UniqueID}
+      ${EndIf}
+      IntOp $R8 $R8 + 1
+      ${If} $R8 < 20
+        Sleep 500
+        Goto try_${UniqueID}
+      ${EndIf}
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Part of TunRay is still running, so it can't be replaced:$\r$\n${FILE}$\r$\n$\r$\nNo files have been replaced yet. Close TunRay and try again, or restart Windows first." /SD IDCANCEL IDRETRY again_${UniqueID}
+      SetErrorLevel 4
+      Quit
+    again_${UniqueID}:
+      StrCpy $R8 0
+      Goto try_${UniqueID}
+    free_${UniqueID}:
+  ${EndIf}
+  ClearErrors
+  !undef UniqueID
+!macroend
+
+; Stops a running TunRay before files change: asks the engine to shut down (restoring the Windows proxy), then kills what is left.
+; The encoded command writes {"type":"shutdown"} to the engine's pipe for this user. PowerShell can take minutes to start
+; on a busy PC, so it runs only for a running engine and gets a minute.
+!macro TUNRAY_STOP_APP
+  !insertmacro TUNRAY_IS_RUNNING "tunrayd.exe"
+  ${If} $0 = 0
+    DetailPrint "Making sure TunRay is closed..."
+    nsExec::Exec /TIMEOUT=60000 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand JABwAD0AWwBJAE8ALgBQAGkAcABlAHMALgBOAGEAbQBlAGQAUABpAHAAZQBDAGwAaQBlAG4AdABTAHQAcgBlAGEAbQBdADoAOgBuAGUAdwAoACIALgAiACwAIgB0AHUAbgByAGEAeQAuACIAKwAoACQAZQBuAHYAOgBVAFMARQBSAE4AQQBNAEUAIAAtAHIAZQBwAGwAYQBjAGUAIAAiAFsAXgBBAC0AWgBhAC0AegAwAC0AOQBdACIALAAiAF8AIgApACwAMwApADsAdAByAHkAewAkAHAALgBDAG8AbgBuAGUAYwB0ACgAMQA1ADAAMAApADsAJAB3AD0AWwBJAE8ALgBTAHQAcgBlAGEAbQBXAHIAaQB0AGUAcgBdADoAOgBuAGUAdwAoACQAcAApADsAJAB3AC4AQQB1AHQAbwBGAGwAdQBzAGgAPQAxADsAJAB3AC4AVwByAGkAdABlAEwAaQBuAGUAKAAiAHsAIgAiAGkAZAAiACIAOgAxACwAIgAiAHIAZQBxACIAIgA6AHsAIgAiAHQAeQBwAGUAIgAiADoAIgAiAHMAaAB1AHQAZABvAHcAbgAiACIAfQB9ACIAKQA7AHMAbABlAGUAcAAgADIALgA1AH0AYwBhAHQAYwBoAHsAfQA='
+    Pop $0
+  ${EndIf}
   nsExec::Exec 'taskkill.exe /F /T /IM TunRay.exe'
   Pop $0
   nsExec::Exec 'taskkill.exe /F /T /IM tunrayd.exe'
@@ -81,8 +129,22 @@ SectionEnd
   !insertmacro TUNRAY_STOP_APP
   ; Stop, not uninstall: tunray-svc.exe is unlocked, but the service survives an update cancelled halfway.
   ; POSTINSTALL reconfigures it; the engine starts it when VPN mode is used. Stopping also restores VPN-mode network settings.
-  nsExec::Exec 'powershell.exe -NoProfile -NonInteractive -Command "Stop-Service -Name TunRaySvc -Force -ErrorAction SilentlyContinue"'
-  Pop $0
+  !insertmacro TUNRAY_IS_RUNNING "tunray-svc.exe"
+  ${If} $0 = 0
+    DetailPrint "Making sure the VPN-mode service is stopped..."
+    nsExec::Exec /TIMEOUT=60000 'powershell.exe -NoProfile -NonInteractive -Command "Stop-Service -Name TunRaySvc -Force -ErrorAction SilentlyContinue"'
+    Pop $0
+  ${EndIf}
+  !insertmacro TUNRAY_NOT_IN_USE "$INSTDIR\tunray-svc.exe"
+  !insertmacro TUNRAY_NOT_IN_USE "$INSTDIR\tunrayd.exe"
+  !insertmacro TUNRAY_NOT_IN_USE "$INSTDIR\TunRay.exe"
+  FindFirst $R6 $R7 "$INSTDIR\cores\*.*"
+  ${DoWhile} $R7 != ""
+    !insertmacro TUNRAY_NOT_IN_USE "$INSTDIR\cores\$R7\xray.exe"
+    FindNext $R6 $R7
+  ${Loop}
+  FindClose $R6
+  ClearErrors
   !if "${TUNRAY_ARCH}" == "arm64"
     ; An x64 copy this one replaces had these under other names.
     Delete "$INSTDIR\cores\openvpn-2.6.23\libcrypto-3-x64.dll"

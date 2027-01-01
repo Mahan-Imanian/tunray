@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
 
+use crate::doh::dialable;
 use crate::model::Profile;
 use crate::routing::Routing;
 use crate::xray::config::{Credentials, Ctl, LocalInbound, Tuning, connect_config_tuned, local_inbounds, proxy_outbound, swappable};
@@ -65,6 +66,11 @@ fn with_api(tuning: &Tuning, local: &LocalInbound) -> Tuning {
 /// Slow but working servers on filtered networks answered within 4.4 s in testing. Dead ones fail well inside 10 s.
 pub const VERIFY_TIMEOUT: Duration = Duration::from_millis(6500);
 
+/// How long a server gets to carry its first request. A DNS tunnel needs many questions for each handshake.
+pub fn verify_timeout(p: &Profile) -> Duration {
+    if crate::dns_route::server::asked(p) { VERIFY_TIMEOUT * 4 } else { VERIFY_TIMEOUT }
+}
+
 pub async fn verify_through(socks_url: &str, probe_url: &str, timeout: Duration) -> Result<u32> {
     let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(socks_url)?).timeout(timeout).build()?;
     match crate::tester::measure_delay(&client, probe_url).await? {
@@ -124,7 +130,7 @@ pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &s
 
 pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> Result<Session> {
     if !crate::warp::needs_redial(profile) {
-        return open_once(bin, profile, probe_url, local, routing, tuning, VERIFY_TIMEOUT).await;
+        return open_once(bin, profile, probe_url, local, routing, tuning, verify_timeout(profile)).await;
     }
     // Each try gets its own core, since a core keeps waiting on the connection it has.
     let mut last = None;
@@ -140,7 +146,7 @@ pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, 
 async fn open_once(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning, timeout: Duration) -> Result<Session> {
     let t0 = Instant::now();
     let tuning = with_api(tuning, &local);
-    let config = connect_config_tuned(profile, &local, routing, &tuning)?;
+    let config = connect_config_tuned(&dialable(profile).await, &local, routing, &tuning)?;
     // Starting straight away saves a separate `xray -test` run. Only a failed start is checked, to say why.
     let supervisor = match Supervisor::start(bin.to_path_buf(), config.clone(), SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await {
         Ok(s) => s,
@@ -161,7 +167,7 @@ async fn open_once(bin: &std::path::Path, profile: &Profile, probe_url: &str, lo
 /// Starts a core without the reachability check, for a server that just passed one with the same config.
 pub async fn start_on(bin: &std::path::Path, profile: &Profile, local: LocalInbound, routing: &Routing, tuning: &Tuning, verified_ms: u32) -> Result<Session> {
     let tuning = with_api(tuning, &local);
-    let config = connect_config_tuned(profile, &local, routing, &tuning)?;
+    let config = connect_config_tuned(&dialable(profile).await, &local, routing, &tuning)?;
     let supervisor = Supervisor::start(bin.to_path_buf(), config, SupervisorOptions { ready_port: Some(local.socks_port), ..Default::default() }).await?;
     Ok(Session { profile: profile.clone(), local, verified_ms, supervisor, metrics_port: tuning.metrics_port, tun: tuning.tun.is_some() })
 }
@@ -183,7 +189,7 @@ pub async fn swap(core: &LiveHandle, from: &Profile, next: &Profile, local: &Loc
         bail!("this server needs a fresh start");
     }
     core.set_local(&local_inbounds(local)).await?;
-    core.swap_server(proxy_outbound(next, tuning)?).await
+    core.swap_server(proxy_outbound(&dialable(next).await, tuning)?).await
 }
 
 pub enum SwitchOutcome {

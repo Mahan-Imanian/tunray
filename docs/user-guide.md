@@ -141,6 +141,22 @@ again. A link that matches another server in your list is refused. Disconnect
 from a server before you edit it. A server from a subscription goes back to
 the provider's version at the subscription's next update.
 
+### Groups of your own
+
+**New group**, under your groups in the sidebar, makes a group for servers you
+add by hand. Paste links, drop files or press **Add servers** while the group is
+open and they go into it. In the **Add servers** window, **Add to** picks the
+group. A subscription always keeps a group of its own.
+
+Point at the signal bars on the left of a server to get a box, and click it to
+select the server. The box in the list's header selects every server shown. With
+servers selected, the bar below tests, moves, shares or removes them together.
+**Move to group** is also in each server's menu. You can move servers into your
+own groups, not into a subscription, since its next update would drop them. A server you
+move out of a subscription stays where you put it when that updates.
+
+Right-click a group of your own to rename or remove it.
+
 ## Test servers
 
 **Test all** (or **Test group** when a group is selected) checks every server
@@ -148,9 +164,10 @@ with a real request through Xray. A server whose port answers but whose traffic
 is blocked shows as failed, not as working.
 
 You can test another group, or single servers, while a test runs. The new test
-starts straight away and shares the test slots with the first. The button next
-to **Test group** shows the progress of all of them together, and a click on it
-stops them. A delay test also goes ahead of a running speed test, which then
+starts straight away and shares the test slots with the first. Each group shows
+only its own progress, and the button beside it stops only that group's test. A
+test carries on while you look at another group or page, and its progress is
+there when you come back. **All** shows every running test together. A delay test also goes ahead of a running speed test, which then
 carries on with the servers it has left. A speed test you start during another
 test waits for it, since the two would share your line.
 
@@ -328,6 +345,18 @@ and any other server. TunRay stops one before it starts the other, and App
 ports stay on until VPN mode is up. Picking several servers quickly is fine.
 The last pick wins.
 
+TunRay learns which servers keep working on each network, from tests and
+connections that happen anyway. One that drops often has to be much faster to be
+picked over one that keeps working. On a network it hasn't tested yet, it starts
+with a server that worked on your other networks, then with one that connects the
+way servers that work there do. All of this stays on your PC.
+
+Some networks stop letting UDP through for a while. When two UDP servers that
+worked before fail within 10 minutes, TunRay takes that as the reason, tries TCP
+servers first for up to an hour, and says so above the server list. What it
+learned about the UDP servers is kept. It ends sooner when a UDP server works
+again or you change networks.
+
 When the server stops answering, TunRay tests every server of its group at
 once, also those that failed their last test, keeping the current connection
 until one answers. It moves to the fastest that answers, about 2 seconds after
@@ -347,6 +376,18 @@ on: after 3 seconds, then waiting longer each time, up to a minute. It tests the
 server first and starts VPN mode only once one answers. **Stop trying**, picking
 a server or changing the mode ends that. To keep apps off the internet
 meanwhile, turn on the [kill switch](#kill-switch).
+After 30 minutes without a connection TunRay stops trying and says so. That
+includes VPN mode that is on while no server answers: it goes off then. With the
+kill switch on, the internet stays blocked. With it off, apps go online without
+the VPN, so sites see your real address. Time
+asleep or without any network doesn't count, and a network change, waking the
+PC or a connection that held for 5 minutes starts the 30 minutes again. Press
+**Connect** to go on.
+If TunRay's engine crashes while VPN mode is on, the app starts it again and it
+reconnects by itself, with the kill switch on or off. After a fourth crash
+within 10 minutes it stays off and tells you, and with the kill switch on the
+internet stays blocked. Restarting the computer isn't a crash: **When the app
+opens** in Settings decides what happens then.
 Turn the moving off with **Settings › Automatic switching › Recover on its own**.
 
 ### Choosing where TunRay may switch
@@ -427,6 +468,13 @@ and Whole PC still work. VPN mode works too unless that VPN's firewall or kill
 switch only lets traffic out through its own adapter, as Windscribe's does;
 TunRay then names it, and you can turn that firewall off or disconnect it.
 
+On Linux, connecting in VPN mode first turns off another VPN that takes all your
+traffic, and TunRay tells you which one. This works for WireGuard connections and
+for OpenVPN running as a system service, if your account may administer the
+computer. TunRay doesn't turn that VPN back on. VPNs from other apps stay on, and
+so do VPNs that only lead to some networks, and one your server was only
+reachable through.
+
 ## Kill switch
 
 **Settings › Connection › Block traffic if VPN mode drops** keeps your apps
@@ -443,7 +491,9 @@ With it on:
   reconnects". TunRay starts the last working server again after 3 seconds,
   then keeps trying, waiting longer each time, up to a minute. With **Recover
   on its own** on, each round also tries the server's group and the best
-  server of your other groups. If the very first connect fails, TunRay doesn't retry on its own: traffic stays
+  server of your other groups. After 30 minutes without a connection it stops
+  trying, and traffic stays blocked until you connect, disconnect or turn the
+  kill switch off. If the very first connect fails, TunRay doesn't retry on its own: traffic stays
   blocked until you connect again or disconnect.
 - **Disconnect** ends the block, and traffic goes out directly. Quitting
   TunRay or leaving VPN mode ends it too. While traffic is blocked, the mode
@@ -473,7 +523,7 @@ The block can't outlive TunRay. Windows removes it as soon as the TunRay
 service stops, and the service ends it 30 seconds after no TunRay app is
 connected to it, for example after a crash or when you sign out of Windows.
 
-The kill switch can't be used while another VPN is connected, because it
+The kill switch can't be used while another VPN stays connected, because it
 would cut that VPN off. TunRay says so when you connect. If the TunRay service
 is older than the app, VPN mode doesn't start with the kill switch on, and
 reinstalling TunRay updates the service.
@@ -514,7 +564,10 @@ filter them. Leave them off unless servers fail only on such a network.
   first of those that works, in that order, is kept for that server on this
   network and used whenever it connects there, and the server shows a
   **split**, **F&F** or **decoy** tag.
-  A later test that finds it working as it is clears it. Servers whose link
+  A later test that finds it working as it is clears it. A server that
+  doesn't answer when you connect is tried the same way before TunRay gives up
+  on it, so it needs no test first. The line under its name then says
+  **Trying ways past a filter…**. Servers whose link
   brings its own splits, and servers behind an entry server, are left as they
   are.
 
@@ -578,10 +631,17 @@ other kind when both WireGuard and HTTP/2 or HTTP/3 got through. Press
 so the result is right for your own internet. Looking again updates the servers
 it added and keeps their keys.
 
-WARP gives you an IP address of Cloudflare, so sites don't see your own. It
-doesn't hide your country: IP checkers still show it, and sites that turn your
-country away still do. To appear in another country, use a server there, on
-its own or with WARP as its subscription's **Entry server**.
+WARP gives you an IP address of Cloudflare, so sites don't see your own. On its
+own it doesn't hide your country: IP checkers still show it, and sites that turn
+your country away still do. Cloudflare has no setting for another country.
+
+**WARP country**, in **Settings › Connection** and in a WARP server's details,
+lists the countries you have a server in. Pick one and TunRay reaches WARP
+through your best server there, so WARP should show that country. The delay you
+see is then the whole way, through both. It works only while one of your servers there
+does. With none left, WARP doesn't connect, so sites never see your own country
+by surprise. WireGuard and HTTP/3 can't go through an HTTP proxy. **Same as
+mine** goes back to WARP on its own.
 
 **New IP**, in the sidebar, on **Overview** and in the live server's menu, gets
 another address from WARP when a site has blocked or limited yours. It
@@ -641,6 +701,22 @@ use its keys on one device at a time. Use a WARP server on its own, or as a
 subscription's **Entry server** so the subscription's servers are reached
 through WARP (see
 [Subscriptions](#subscriptions)).
+
+### Entry server
+
+A server you added yourself can go through another server when it doesn't work on
+your network. Pick **Entry server** in its menu, then a WARP server or any other
+that isn't OpenVPN and has no entry server of its own. There are two ways to use it:
+
+- **Only when needed:** TunRay tries the server directly first,
+  with its other ways past filters. If only the entry gets through, TunRay uses it
+  on that network. A test or another network tries a direct connection again.
+- **Always:** TunRay never connects to the server directly, also not in tests. If
+  you remove the entry server, the server doesn't connect until you pick another
+  one or none.
+
+The choice stays on this device and isn't part of a shared link. For servers from a
+subscription, set it in the subscription's **Options…**.
 
 ### Clean Cloudflare address
 
@@ -720,6 +796,11 @@ current. Add one by pasting its `https://` address in **Add servers**.
   mouse or the keyboard. You can also browse for any `.exe`. You can also type a name such as `Telegram.exe`. Everything that
   app sends follows the rule. Names are matched exactly as written, so keep
   the capital letters Windows shows.
+- **Order:** the first rule that matches decides. Drag one of your rules by the
+  dots on its left to move it, or focus the dots and press the up or down arrow
+  key.
+- **Changing a rule:** click **Direct**, **Through proxy** or **Blocked** in its
+  row and pick another. You don't need to delete it and add it again.
 - **Check a site** tells you which rule a site would match.
 - Rules apply to OpenVPN servers too. If another VPN blocks the adapter Xray
   uses, the OpenVPN server still connects, but without rules.
@@ -888,9 +969,10 @@ see, and shows them in the server's panel. While a
 same through each server that answers, and TunRay asks once over your own
 internet, while no VPN is on, to learn your country. That is repeated when
 the network changes and every 6 hours. When a connection fails it
-also makes one direct request to the test address and one TCP connection to
-`1.1.1.1:443`, to tell whether your internet, your network or the server is
-the problem. In VPN mode, name lookups go through your server to Google: as
+also makes one direct request to the test address and opens a TCP connection to
+Cloudflare, Google and Quad9 (`1.1.1.1`, `8.8.8.8`, `9.9.9.9` and their IPv6
+addresses, port 443), to tell whether your internet, your network or the server
+is the problem. In VPN mode, name lookups go through your server to Google: as
 plain DNS over TCP to `8.8.8.8` and over HTTPS to `dns.google`, both at once.
 With an OpenVPN server they go through its tunnel to `8.8.8.8` over TCP and to
 `1.1.1.1` (Cloudflare) over HTTPS, or to the VPN DNS setting (1.1.1.1 unless

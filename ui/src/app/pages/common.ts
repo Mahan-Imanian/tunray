@@ -104,10 +104,11 @@ export function fmtDuration(ms: number) {
   return t('{s} s', { s })
 }
 
-/** The step an OpenVPN start has reached, for the line under the server it connects to. Nothing for a single address. */
+/** The step a connect has reached, for the line under the server it connects to. Nothing for a single address. */
 export function stageLine(stage: StartStage | null | undefined): string | null {
   if (!stage) return null
   if (stage.step === 'signing_in') return t('Signing in…')
+  if (stage.step === 'past_filter') return t('Trying ways past a filter…')
   if (stage.step === 'refused') return t('The server refused. Trying again, {n} of {of}', { n: stage.n, of: stage.of })
   return stage.of > 1 ? t('Trying address {n} of {of}', { n: stage.n, of: stage.of }) : null
 }

@@ -76,6 +76,8 @@ pub struct TestOptions {
     pub eager: bool,
     /// Turns shared with the other tests running now, so together they stay within the limit.
     pub shared: Option<Arc<tokio::sync::Semaphore>>,
+    /// What came in place of the server's TLS hello, filled in for a test of a single server.
+    pub heard: Option<Heard>,
 }
 
 impl Default for TestOptions {
@@ -92,6 +94,44 @@ impl Default for TestOptions {
             country: None,
             eager: false,
             shared: None,
+            heard: None,
+        }
+    }
+}
+
+/// What answered a TLS hello in the server's place, as filters do that block a name. The port opened first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Instead {
+    /// Something that isn't TLS, such as a plain HTTP page.
+    PlainText,
+    /// A reset. A broken server can do that too.
+    Reset,
+}
+
+pub type Heard = Arc<std::sync::Mutex<Option<Instead>>>;
+
+impl Instead {
+    /// Reads it from a line of Xray's log. A reset while still opening the port says nothing about the name.
+    fn in_line(line: &str) -> Option<Self> {
+        if line.contains("first record does not look like a TLS handshake") {
+            return Some(Self::PlainText);
+        }
+        // The first is Windows' wording, the second everyone else's.
+        let reset = line.contains("forcibly closed") || line.contains("connection reset by peer");
+        (reset && line.contains("read tcp ")).then_some(Self::Reset)
+    }
+}
+
+/// Follows a test core's log for `Instead`. A plain answer outweighs a reset, since filters often send both.
+async fn listen(out: tokio::process::ChildStdout, heard: Heard) {
+    use tokio::io::AsyncBufReadExt;
+    let mut lines = tokio::io::BufReader::new(out).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        if let Some(i) = Instead::in_line(&line) {
+            let mut h = heard.lock().unwrap_or_else(|e| e.into_inner());
+            if *h != Some(Instead::PlainText) {
+                *h = Some(i);
+            }
         }
     }
 }
@@ -172,10 +212,10 @@ pub async fn check_flow(client: &reqwest::Client, c: &FlowCheck) -> Flow {
 pub async fn tcp_ping(p: &Profile, timeout: Duration) -> Outcome {
     // Behind an entry server, the entry is the server this PC connects to.
     let p = &crate::chain::dialled(p);
-    let addrs: Vec<std::net::SocketAddr> = match tokio::time::timeout(timeout, tokio::net::lookup_host((p.address.as_str(), p.port))).await {
-        Ok(Ok(it)) => it.take(8).collect(),
-        Ok(Err(_)) => return Outcome::Failed { reason: "The server name did not resolve".into() },
-        Err(_) => return Outcome::Failed { reason: "Name lookup timed out".into() },
+    let addrs: Vec<std::net::SocketAddr> = match crate::doh::lookup(&p.address, timeout).await {
+        Ok(ips) => ips.into_iter().take(8).map(|ip| (ip, p.port).into()).collect(),
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return Outcome::Failed { reason: "Name lookup timed out".into() },
+        Err(_) => return Outcome::Failed { reason: "The server name did not resolve".into() },
     };
     if addrs.is_empty() {
         return Outcome::Failed { reason: "The server name did not resolve".into() };
@@ -324,13 +364,13 @@ pub async fn reach_openvpn(p: &Profile, timeout: Duration) -> Outcome {
         crate::model::Protocol::OpenVpn { config, .. } => config,
         _ => return Outcome::Unsupported { reason: "Not an OpenVPN server".into() },
     };
-    let addr = match tokio::time::timeout(timeout, tokio::net::lookup_host((p.address.as_str(), p.port))).await {
-        Ok(Ok(mut a)) => match a.next() {
-            Some(a) => a,
+    let addr = match crate::doh::lookup(&p.address, timeout).await {
+        Ok(ips) => match ips.first() {
+            Some(ip) => (*ip, p.port).into(),
             None => return Outcome::Failed { reason: "The server name did not resolve".into() },
         },
-        Ok(Err(_)) => return Outcome::Failed { reason: "The server name did not resolve".into() },
-        Err(_) => return Outcome::Failed { reason: "Name lookup timed out".into() },
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => return Outcome::Failed { reason: "Name lookup timed out".into() },
+        Err(_) => return Outcome::Failed { reason: "The server name did not resolve".into() },
     };
     hello_openvpn(config, addr, matches!(p.transport, crate::model::Transport::Udp), timeout).await
 }
@@ -685,7 +725,7 @@ pub async fn real_delay_all<F: FnMut(&TestResult) + Send>(bin: &std::path::Path,
             return Ok(Vec::new());
         }
         // With the shared turns, the servers failing directly would hold up the same ones here.
-        let opts = TestOptions { shared: None, ..opts.clone() };
+        let opts = TestOptions { shared: None, heard: None, ..opts.clone() };
         pass(bin, &rest, &opts, None, cancel, &mut ignore).await
     };
     let (first, second) = tokio::join!(direct, through_vpn);
@@ -720,14 +760,20 @@ pub(crate) async fn pass(
         on_result(&r);
         results.push(r);
     };
-    let Some((mut child, runnable)) = launch(bin, profiles, &creds, iface, &opts.shaping, cancel, &mut early).await? else { return Ok(results) };
+    let Some((mut child, runnable)) = launch(bin, profiles, &creds, iface, &opts.shaping, opts.heard.is_some(), cancel, &mut early).await? else { return Ok(results) };
+    // Only then: outside Windows, Xray ends as soon as it writes to a pipe nobody holds.
+    let listening = opts.heard.clone().and_then(|h| Some(tokio::spawn(listen(child.stdout.take()?, h))));
     let turns = Turns::new(opts);
     let checks = tokio::sync::Semaphore::new(CHECKED);
     let mut stream = futures::stream::iter(runnable)
         .map(|(id, port)| {
             let checks = &checks;
             let creds = creds.clone();
-            let opts = opts.clone();
+            let mut opts = opts.clone();
+            // Every round trip through a name server is slow.
+            if profiles.iter().any(|p| p.id == id && crate::dns_route::server::asked(p)) {
+                opts.timeout *= 3;
+            }
             let cancel = cancel.clone();
             let turns = &turns;
             async move {
@@ -758,31 +804,92 @@ pub(crate) async fn pass(
         on_result(&r);
         results.push(r);
     }
+    // Xray writes its log a moment after it closes a connection.
+    if let Some(heard) = opts.heard.as_ref().filter(|_| results.iter().any(|r| matches!(r.outcome, Outcome::Failed { .. }))) {
+        for _ in 0..10 {
+            if cancel.is_cancelled() || heard.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    }
     // Not awaited: the results are in, and the process is gone a few ms later.
     let _ = child.start_kill();
+    if let Some(l) = listening {
+        // Its last lines may still be on their way.
+        let _ = tokio::time::timeout(Duration::from_millis(500), l).await;
+    }
     Ok(results)
+}
+
+/// One Xray that stays up to ask the same few servers again and again.
+pub struct Watch {
+    _child: tokio::process::Child,
+    /// A local proxy per server, in the order given.
+    proxies: Vec<String>,
+}
+
+/// How long a server has to answer before the next one is asked too.
+const NEXT_ASKED: Duration = Duration::from_millis(700);
+
+impl Watch {
+    pub async fn start(bin: &std::path::Path, profiles: &[Profile], opts: &TestOptions, iface: Option<&str>) -> Result<Option<Self>> {
+        let creds = Credentials::random();
+        let Some((mut child, ports)) = launch(bin, profiles, &creds, iface, &opts.shaping, false, &CancellationToken::new(), &mut |_, _| {}).await? else { return Ok(None) };
+        // It may run for minutes, and a full pipe would stop it.
+        if let Some(mut out) = child.stdout.take() {
+            tokio::spawn(async move { tokio::io::copy(&mut out, &mut tokio::io::sink()).await });
+        }
+        let proxies = ports.iter().map(|(_, port)| format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)).collect();
+        Ok(Some(Self { _child: child, proxies }))
+    }
+
+    /// Whether one of them answers a request on a new connection within `limit`. The next is asked only when the one
+    /// before keeps it waiting.
+    pub async fn answers(&self, probe_url: &str, limit: Duration) -> bool {
+        let ask = |(i, proxy): (usize, &String)| {
+            let (proxy, wait) = (proxy.clone(), NEXT_ASKED * i as u32);
+            Box::pin(async move {
+                tokio::time::sleep(wait).await;
+                let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(&proxy)?).timeout(limit.saturating_sub(wait)).build()?;
+                anyhow::ensure!(measure_once(&client, probe_url).await?.is_ok(), "refused");
+                Ok(())
+            })
+        };
+        !self.proxies.is_empty() && futures::future::select_ok(self.proxies.iter().enumerate().map(ask)).await.is_ok()
+    }
 }
 
 /// Starts one Xray with a local port per server. Servers it can't run are reported through `early` (unsupported
 /// protocols, and servers Xray refuses) and left out. None when no server is left to test.
+#[allow(clippy::too_many_arguments)]
 async fn launch(
     bin: &std::path::Path,
     profiles: &[Profile],
     creds: &Credentials,
     iface: Option<&str>,
     shaping: &Shaping,
+    heard: bool,
     cancel: &CancellationToken,
     early: &mut (dyn FnMut(String, Outcome) + Send),
 ) -> Result<Option<(tokio::process::Child, Vec<(String, u16)>)>> {
-    let mut profiles = profiles.to_vec();
+    let mut profiles: Vec<Profile> = futures::stream::iter(profiles).map(crate::doh::dialable).buffered(128).collect().await;
     let mut checked = false;
     loop {
         let ports = free_ports(profiles.len())?;
-        let plan = test_config_via(&profiles, &ports, creds, iface, shaping);
+        let mut plan = test_config_via(&profiles, &ports, creds, iface, shaping);
+        if heard {
+            // Xray names what went wrong with a connection only at this level.
+            plan.config["log"]["loglevel"] = "info".into();
+        }
         let mut runnable = Vec::new();
         for (id, port) in &plan.ports {
             match port {
                 Some(p) => runnable.push((id.clone(), *p)),
+                None if !checked && profiles.iter().any(|p| p.id == *id && crate::chain::missing_entry(p).is_some()) => {
+                    let country = profiles.iter().find(|p| p.id == *id).and_then(crate::chain::missing_entry).unwrap_or_default();
+                    early(id.clone(), Outcome::Failed { reason: crate::xray::config::ConfigError::NoEntry(country.into()).to_string() });
+                }
                 None if !checked => early(id.clone(), Outcome::Unsupported { reason: "This protocol is not supported by the engine yet".into() }),
                 None => {}
             }
@@ -1035,7 +1142,7 @@ pub async fn speed_all<F: FnMut(&SpeedResult) + Send>(bin: &std::path::Path, pro
         on_result(&r);
         results.push(r);
     };
-    let Some((mut child, runnable)) = launch(bin, profiles, &creds, opts.interface.as_deref(), &opts.shaping, cancel, &mut early).await? else { return Ok(results) };
+    let Some((mut child, runnable)) = launch(bin, profiles, &creds, opts.interface.as_deref(), &opts.shaping, false, cancel, &mut early).await? else { return Ok(results) };
     let url = speed_url(&opts.url, opts.max_bytes);
     // A quick run connects to the next servers while one downloads, so the line stays with one and no time is lost.
     let ahead = if opts.quick { AHEAD } else { 0 };
@@ -1149,7 +1256,7 @@ pub async fn services_of(bin: &std::path::Path, p: &Profile, opts: &TestOptions,
             why = Some(reason);
         }
     };
-    let launched = launch(bin, std::slice::from_ref(p), &creds, opts.interface.as_deref(), &opts.shaping, cancel, &mut early).await?;
+    let launched = launch(bin, std::slice::from_ref(p), &creds, opts.interface.as_deref(), &opts.shaping, false, cancel, &mut early).await?;
     let Some((mut child, runnable)) = launched else { anyhow::bail!("{}", why.unwrap_or_else(|| "The engine couldn't start for this server".into())) };
     let Some((_, port)) = runnable.first() else {
         let _ = child.start_kill();

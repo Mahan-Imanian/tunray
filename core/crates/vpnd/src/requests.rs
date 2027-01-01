@@ -23,7 +23,17 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
                 daemon.refresh_conflicts().await;
                 serde_json::to_value(daemon.snapshot().await)?
             }
-            Request::Import { source } => serde_json::to_value(daemon.import(source).await?)?,
+            Request::Import { source, group } => serde_json::to_value(daemon.import(source, group).await?)?,
+            Request::CreateGroup { name } => serde_json::json!({ "name": daemon.create_group(name).await? }),
+            Request::RenameGroup { name, to } => {
+                daemon.rename_group(name, to).await?;
+                serde_json::Value::Null
+            }
+            Request::RemoveGroup { name } => {
+                daemon.remove_group(name).await?;
+                serde_json::Value::Null
+            }
+            Request::MoveServers { ids, group } => serde_json::json!({ "name": daemon.move_servers(ids, group).await? }),
             Request::DetectApps => serde_json::to_value(daemon::detect_apps().await)?,
             Request::Remove { ids } => {
                 daemon.remove(ids).await?;
@@ -33,11 +43,18 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
                 daemon.test(ids, kind, concurrency).await?;
                 serde_json::Value::Null
             }
-            Request::CancelTest => {
-                daemon.cancel_test().await;
+            Request::CancelTest { group } => {
+                match group {
+                    Some(g) => daemon.cancel_group_test(&g).await,
+                    None => daemon.cancel_test().await,
+                }
                 serde_json::Value::Null
             }
             Request::SpeedTestCurrent => serde_json::to_value(daemon.speed_test_current().await?)?,
+            Request::CheckInternet => {
+                let probe = daemon.probe_url().await;
+                serde_json::json!({ "answers": crate::diagnose::answers(&probe).await })
+            }
             Request::RemoveFailed => serde_json::to_value(daemon.remove_failed().await?)?,
             Request::Connect { id, auto } => {
                 daemon.forget_home();
@@ -79,6 +96,10 @@ pub async fn handle(daemon: Arc<Daemon>, req: Request) -> (bool, serde_json::Val
             Request::UpdateSubs { ids } => serde_json::to_value(daemon.update_subs(ids).await)?,
             Request::EditSub { id, name, url, auto, user_agent, filter, entry, device_id } => {
                 daemon.edit_sub(id, name, url, auto, daemon::SubOptions { user_agent, filter, entry, device_id }).await?;
+                serde_json::Value::Null
+            }
+            Request::SetEntry { ids, entry, always } => {
+                daemon.set_entry(ids, entry, always).await?;
                 serde_json::Value::Null
             }
             Request::RemoveSub { id, servers } => {

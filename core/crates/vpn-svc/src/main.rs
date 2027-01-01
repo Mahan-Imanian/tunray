@@ -23,6 +23,8 @@ mod readiness;
 mod server;
 #[cfg(windows)]
 mod service;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod takeover;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unixsvc;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]

@@ -9,12 +9,12 @@ import { isTauri, openLink, revealReport, setAutostart, setTraySpeed } from '../
 import { UpdateCard } from '../UpdateUI'
 import { useUpdates } from '../updates'
 import { hasNews, showNews } from '../WhatsNew'
-import { Archive, Cable, Check, ChevronDown, Cpu, ExternalLink, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Minus, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
-import { Choice, StateGlyph } from '../controls'
+import { Archive, Cable, ChevronDown, Cpu, ExternalLink, EyeOff, FileDown, Gauge, Heart, Info, Keyboard, Monitor, Plug, Route, Rss, ShieldCheck, SlidersHorizontal, Waypoints } from 'lucide-react'
+import { Choice, StateGlyph, Segments } from '../controls'
 import { MODE_LABEL, modeOf, type PageCtx } from './common'
 import { Picker } from '../Picker'
 import { useEdges } from '../useEdges'
-import { useHotkeys, useSettings, useShellPrefs } from './useSettings'
+import { useSettings, useShellPrefs } from './useSettings'
 import { Subscriptions } from './Subscriptions'
 import { Switching } from './Switching'
 import { DirectTest } from './DirectTest'
@@ -28,7 +28,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import logo from '../../assets/tunray.png'
 import coffee from '../../assets/buy-me-a-coffee.png'
 import type { Fragment, Settings as SettingsT } from '../types'
-import { countryName, LANGS, setLang, t, useLang } from '../i18n'
+import { WarpCountryPicker } from '../WarpCountry'
+import { LANGS, setLang, t, useLang } from '../i18n'
 import { useDark } from '../theme'
 import { turnOnVpn } from '../vpnService'
 import { setReduceMotion, useReduceMotion } from '../motion'
@@ -48,6 +49,9 @@ const NAV: [SettingsPage, typeof Cpu][] = [
   ['keyboard', Keyboard],
   ['about', Info],
 ]
+
+/** Sections that start a new part of the list. */
+const PART = new Set<SettingsPage>(['switching', 'engine'])
 
 // Kept between visits, so Settings opens where it was left.
 let lastTop = 0
@@ -360,7 +364,7 @@ const ON: Glide['ease'] = [0.25, 0.5, 0.25, 1]
 type Track = (id: SettingsPage, by?: Glide) => void
 
 /** The list of sections. It keeps the current one itself, so scrolling redraws the list and not the page. */
-function SectionList({ now, start, track }: { now: Record<SettingsPage, ReactNode>; start: SettingsPage; track: RefObject<Track> }) {
+function SectionList({ start, track }: { start: SettingsPage; track: RefObject<Track> }) {
   const lang = useLang()
   const reduceMotion = useReduceMotion()
   const [{ here, by }, setAt] = useState<{ here: SettingsPage; by?: Glide }>({ here: start })
@@ -386,13 +390,12 @@ function SectionList({ now, start, track }: { now: Record<SettingsPage, ReactNod
   return (
     <nav className="set-nav" ref={row} aria-label={t('Settings sections')}>
       {NAV.map(([id, Icon]) => (
-        <button key={id} type="button" aria-current={here === id ? 'location' : undefined} onClick={() => openSettingsAt(id)}>
+        <button key={id} type="button" className={PART.has(id) ? 'part' : undefined} aria-current={here === id ? 'location' : undefined} onClick={() => openSettingsAt(id)}>
           {here === id && <motion.span layoutId="set-at" layoutDependency={here} className="at" transition={reduceMotion ? { duration: 0 } : (by ?? { type: 'spring', visualDuration: 0.3, bounce: 0 })} />}
-          <Icon size={18} aria-hidden />
-          <span className="nt">
-            <b>{PAGE_NAME[id]()}</b>
-            {now[id] && <small>{now[id]}</small>}
+          <span className="nav-ico" data-of={id} aria-hidden>
+            <Icon size={16} />
           </span>
+          <b>{PAGE_NAME[id]()}</b>
         </button>
       ))}
     </nav>
@@ -402,7 +405,6 @@ function SectionList({ now, start, track }: { now: Record<SettingsPage, ReactNod
 export default function Settings({ ctx }: { ctx: PageCtx }) {
   const lang = useLang()
   const reduceMotion = useReduceMotion()
-  const theme = useThemePref()
   const { settings, save, reload } = useSettings(ctx)
   const [draft, setProbe] = useState<string | null>(null)
   const probe = draft ?? settings?.probe_url ?? ''
@@ -513,7 +515,13 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
   const put = (patch: Partial<SettingsT>, done?: string) => settings && save({ ...settings, ...patch }, done)
   const subs = ctx.snap?.subs ?? []
   const dark = useDark()
-  const hotkeys = useHotkeys()
+
+  const version = upd?.current ?? __APP_VERSION__
+  const news = hasNews(version) && (
+    <button type="button" className="btn ghost" onClick={() => showNews(version)}>
+      {t('What’s new')}
+    </button>
+  )
 
   // The number is how many of the three kinds of app the mode reaches.
   const modes: ['ports' | 'system' | 'vpn', typeof Plug, 1 | 2 | 3, string][] = [
@@ -547,7 +555,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
         </Group>
         <Group title={t('Startup and tray')}>
           <Rows>
-            <Row id="launch" title={t('When the app opens')} desc={t('Connect by itself, or wait for you.')} help={t('Connect straight away, to the server you used last or the fastest one from the last test.')}>
+            <Row id="launch" title={t('When the app opens')} desc={t('Connect by itself, or wait for you.')} help={t('Connect straight away, to the server you used last or the one that works best on this network.')}>
               <Choice
                 label={t('When the app opens')}
                 value={settings?.connect_on_launch ?? 'off'}
@@ -597,23 +605,16 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
     connection: () => (
       <>
         <Group title={t('Who uses the connection')}>
-          <div className="tiles" id="set-mode" role="radiogroup" aria-label={t('Who uses the connection')} onKeyDown={tileKeys}>
-            {modes.map(([id, Icon, reach]) => (
-              <button key={id} type="button" className="tile mode-opt" role="radio" tabIndex={mode === id ? 0 : -1} aria-checked={mode === id} disabled={ctx.engineDown || (blocked && mode !== id)} onClick={() => mode !== id && void setMode(id)}>
-                <span className="mode-h">
-                  <Icon size={20} aria-hidden />
-                  <b>{MODE_LABEL[id]}</b>
+          <div className="modebox">
+            <Segments id="set-mode" ask label={t('Who uses the connection')} value={mode} onChange={(m) => void setMode(m)} off={(m) => ctx.engineDown || (blocked && mode !== m)} items={modes.map(([value, Icon]) => ({ value, label: MODE_LABEL[value], Icon }))} />
+            <div className="reach" data-n={modes.find(([id]) => id === mode)?.[2]}>
+              {[t('Apps you set up'), t('Browsers and most apps'), t('Games and everything else')].map((who, i) => (
+                <span key={who} className={i < (modes.find(([id]) => id === mode)?.[2] ?? 0) ? 'in' : undefined}>
+                  {who}
+                  {i >= (modes.find(([id]) => id === mode)?.[2] ?? 0) && <span className="sr-only"> {t('Not covered')}</span>}
                 </span>
-                <span className="mode-reach">
-                  {[t('Apps you set up'), t('Browsers and most apps'), t('Games and everything else')].map((who, i) => (
-                    <span key={who} className={i < reach ? undefined : 'no'}>
-                      {i < reach ? <Check size={14} strokeWidth={2.5} aria-hidden /> : <Minus size={14} aria-hidden />}
-                      {who}
-                    </span>
-                  ))}
-                </span>
-              </button>
-            ))}
+              ))}
+            </div>
           </div>
           <p className="set-note">{blocked ? t('Disconnect first to change the mode.') : modes.find(([id]) => id === mode)?.[3]}</p>
           {mode !== 'vpn' && (otherVpn || vpnMissing) && <p className="set-note">{MODE_LABEL.vpn}: {modes[2][3]}</p>}
@@ -658,6 +659,9 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               disabled={disabled}
               onChange={(v) => put({ warp_scout: v })}
             />
+            <Row id="warp-country" title={t('WARP country')} desc={t('Another country goes through your fastest server there.')} help={t('WARP shows sites the country your connection comes from, and Cloudflare has no setting for another. For another country, TunRay reaches WARP through one of your servers there, so it works only while that server does.')}>
+              <WarpCountryPicker ctx={ctx} />
+            </Row>
           </Rows>
         </Group>
       </>
@@ -907,7 +911,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               id="splits"
               title={t('Find a split that works on its own')}
               desc={t('Tries a failed server again with each way past a filter, and keeps what works.')}
-              help={t('When a TLS server fails a test, it is tried again with the split, with F&F and, on Windows 10 and 11, with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.')}
+              help={t("When a TLS server fails a test or doesn't answer when you connect, it is tried again with the split, with F&F and, on Windows 10 and 11, with a decoy that shows the network an allowed site first. What works is kept for that server on this network and used when it connects. Servers whose link sets its own split are left as they are.")}
               checked={settings?.try_splits ?? true}
               disabled={disabled}
               onChange={(v) => put({ try_splits: v })}
@@ -970,7 +974,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
               id="mux"
               title={t('Multiplexing')}
               desc={t('Carries many connections over one, which can help on slow links.')}
-              help={t('Carries many connections over one, which can help on slow links. Skipped for servers that don\'t allow it.')}
+              help={t('Carries many connections over one, which can help on slow links. Works with VLESS and VMess servers that allow it.')}
               checked={settings?.mux ?? false}
               disabled={disabled}
               onChange={(v) => put({ mux: v })}
@@ -1043,21 +1047,20 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
 
     about: () => (
       <>
-        <div className="about-mark">
-          <img src={logo} alt="" width={56} height={56} />
-          <span>
-            <b>TunRay</b>
-            <small>{t('Version {v}', { v: upd?.current ?? __APP_VERSION__ })}</small>
-          </span>
-          {hasNews(upd?.current ?? __APP_VERSION__) && (
-            <button type="button" className="btn ghost" onClick={() => showNews(upd?.current ?? __APP_VERSION__)}>
-              {t('What’s new')}
-            </button>
-          )}
-        </div>
-        <div id="set-update">
-          <UpdateCard />
-        </div>
+        {upd ? (
+          <div id="set-update">
+            <UpdateCard news={news} />
+          </div>
+        ) : (
+          <div className="about-mark">
+            <img src={logo} alt="" width={64} height={64} />
+            <span>
+              <b>TunRay</b>
+              <small>{t('Version {v}', { v: __APP_VERSION__ })}</small>
+            </span>
+            {news}
+          </div>
+        )}
         <div className="donate" id="set-donate">
           <span className="donate-t">
             <b>{t('Support TunRay')}</b>
@@ -1090,25 +1093,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
       </>
     ),
   }
-  const rules = settings?.switching
   // One value for each section, shown under its name in the list.
-  const now: Record<SettingsPage, ReactNode> = {
-    general: { system: t('System'), light: t('Light'), dark: t('Dark') }[theme],
-    connection: MODE_LABEL[mode],
-    ports: settings && (
-      <span className="nt-two">
-        <span>{settings.socks_port}</span> <span>{settings.http_port}</span>
-      </span>
-    ),
-    switching: settings && (settings.auto_switch === false ? t('Off') : rules?.countries === 'same' ? t('Same country') : rules?.countries === 'only' ? (rules.country_list.length === 1 && countryName(rules.country_list[0])) || t('Only these') : t('Any country')),
-    subscriptions: subs.length === 1 ? subs[0].name : subs.length ? t('{n} subscriptions', { n: subs.length }) : t('Not set'),
-    testing: settings && t('{n} at once', { n: settings.test_concurrency }),
-    censorship: settings && (settings.fragment || settings.ff ? t('For every server') : (settings.try_splits ?? true) ? t('Automatic') : t('Off')),
-    engine: core ? `Xray ${core.version}` : t('Engine not reached'),
-    privacy: t('Save or restore'),
-    keyboard: hotkeys && (['toggle', 'show'] as const).some((k) => hotkeys[k] && !hotkeys.refused.includes(k)) ? t('Global shortcuts on') : t('Global shortcuts off'),
-    about: t('Version {v}', { v: upd?.current ?? __APP_VERSION__ }),
-  }
   const lead: Partial<Record<SettingsPage, string>> = {
     ports: t('Where apps on this PC reach the connection. They stay the same when you switch servers.'),
     switching: t('Where TunRay may take your connection when it changes the server by itself. A server you pick yourself always connects.'),
@@ -1121,7 +1106,7 @@ export default function Settings({ ctx }: { ctx: PageCtx }) {
       <div className="set-body">
         <div className="set-side">
           <h1>{t('Settings')}</h1>
-          <SectionList now={now} start={at.page} track={track} />
+          <SectionList start={at.page} track={track} />
         </div>
         <div className="set-scroll" ref={scroller}>
           <div className="set-col">

@@ -20,17 +20,27 @@ export function keepSame(old: ServerView[], next: ServerView[]): ServerView[] {
   return out.length === old.length && out.every((s, i) => s === old[i]) ? old : out
 }
 
-/** Test results that arrived since the window was last drawn: what changed for each server, and how far the run is. */
-export type Batch = { changes: Map<string, Partial<ServerView>>; progress: { done: number; total: number } | null }
+/** Test results that arrived since the window was last drawn: what changed for each server, how far the run is, and
+ * the servers it counted. */
+export type Batch = { changes: Map<string, Partial<ServerView>>; progress: { done: number; total: number } | null; counted: string[] }
 
-export const emptyBatch = (): Batch => ({ changes: new Map(), progress: null })
+export const emptyBatch = (): Batch => ({ changes: new Map(), progress: null, counted: [] })
 
 export function addResult(b: Batch, id: string, change: Partial<ServerView>, progress: Batch['progress']) {
   b.changes.set(id, { ...b.changes.get(id), ...change })
-  if (progress) b.progress = progress
+  if (progress) {
+    b.progress = progress
+    b.counted.push(id)
+  }
 }
 
 export function applyBatch(s: Snapshot, b: Batch): Snapshot {
   const servers = b.changes.size ? s.servers.map((x) => (b.changes.has(x.id) ? { ...x, ...b.changes.get(x.id) } : x)) : s.servers
-  return { ...s, servers, testing: s.testing && b.progress ? { ...s.testing, ...b.progress } : s.testing }
+  if (!s.testing || !b.progress) return { ...s, servers }
+  const groupOf = new Map(s.servers.map((x) => [x.id, x.group]))
+  const more = new Map<string | undefined, number>()
+  for (const id of b.counted) more.set(groupOf.get(id), (more.get(groupOf.get(id)) ?? 0) + 1)
+  // A group's delay test and its waiting speed test are two entries. Results belong to the one that runs.
+  const groups = s.testing.groups?.map((g) => (g.kind === s.testing!.kind && more.has(g.group) ? { ...g, done: Math.min(g.total, g.done + more.get(g.group)!) } : g))
+  return { ...s, servers, testing: { ...s.testing, ...b.progress, groups } }
 }

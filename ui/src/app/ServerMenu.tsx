@@ -2,9 +2,9 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useState } from 'react'
-import { CircleGauge, Cloud, Copy, Filter, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Radar, RefreshCw, Repeat, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
+import { CircleGauge, Cloud, Copy, Filter, FolderInput, FolderPlus, Gauge, KeyRound, Link2, Pencil, Play, Plus, Power, QrCode, Radar, RefreshCw, Repeat, ShieldCheck, SquarePen, Trash2, Waypoints } from 'lucide-react'
 import { toast } from 'sonner'
-import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
+import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger } from '@/components/ui/context-menu'
 import { Signal } from './controls'
 import { Fit } from './Fit'
 import { ms, t } from './i18n'
@@ -41,7 +41,13 @@ type Props = {
   onWarpFind?: (s: Row) => void
   /** Another IP address from the live WARP server. */
   onNewIp?: () => void
+  /** Picks the server that carries its connection. Missing when it or one of the selection can't have one. */
+  onEntry?: (id: string) => void
   onShowGroup: (group: string) => void
+  /** Groups the server, or the whole selection, can move to. */
+  groups: string[]
+  /** Without a group, a new one is named first. */
+  onMove: (id: string, group?: string) => void
   onRemove: (id: string) => void
   onTestAll: () => void
   onAdd: () => void
@@ -154,6 +160,11 @@ export function ServerMenu(p: Props) {
           <Radar /> {t('Find what works here…')}
         </ContextMenuItem>
       )}
+      {p.onEntry && (
+        <ContextMenuItem onClick={() => p.onEntry?.(s.id)}>
+          <Waypoints /> {p.picked > 1 ? t('Entry server for {n} servers…', { n: p.picked }) : t('Entry server…')}
+        </ContextMenuItem>
+      )}
       {canShare(s) && (
         <>
           <ContextMenuItem onClick={() => p.onCopyLink(s.id)}>
@@ -170,6 +181,21 @@ export function ServerMenu(p: Props) {
       <ContextMenuItem onClick={() => void navigator.clipboard.writeText(s.name).then(() => toast(t('Copied'), { duration: 1500 }))}>
         <Copy /> {t('Copy name')}
       </ContextMenuItem>
+      <ContextMenuSub>
+        <ContextMenuSubTrigger>
+          <FolderInput /> {p.picked > 1 ? t('Move {n} servers to', { n: p.picked }) : t('Move to group')}
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent className={`hy-menu move-menu${dark}`}>
+          {p.groups.filter((g) => p.picked > 1 || g !== s.group).map((g) => (
+            <ContextMenuItem key={g} onClick={() => p.onMove(s.id, g)}>
+              <Link2 /> <Fit text={g} />
+            </ContextMenuItem>
+          ))}
+          <ContextMenuItem onClick={() => p.onMove(s.id)}>
+            <FolderPlus /> {t('New group…')}
+          </ContextMenuItem>
+        </ContextMenuSubContent>
+      </ContextMenuSub>
       <ContextMenuItem onClick={() => p.onShowGroup(s.group)}>
         <Filter /> {t('Show only {group}', { group: s.group })}
       </ContextMenuItem>

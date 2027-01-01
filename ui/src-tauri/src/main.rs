@@ -31,6 +31,8 @@ struct Shown {
     server: Option<String>,
     /// The kill switch blocks traffic until VPN mode runs again.
     blocked: bool,
+    /// TunRay stopped trying to reconnect.
+    gave_up: bool,
 }
 
 static SHOWN: std::sync::Mutex<Option<Shown>> = std::sync::Mutex::new(None);
@@ -52,8 +54,12 @@ fn on_state(app: &AppHandle, snap: &Value) {
     tray::on_snapshot(app, snap);
     let c = tray::Conn::from_snapshot(snap);
     let (on, blocked) = (c.on, c.blocked);
+    // What it ends in is the news.
+    if c.connecting {
+        return;
+    }
     let server = c.live_name().map(String::from);
-    let now = Shown { on, server: server.clone(), blocked };
+    let now = Shown { on, server: server.clone(), blocked, gave_up: c.gave_up };
     let before = {
         let mut g = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
         if g.as_ref() == Some(&now) {
@@ -74,6 +80,12 @@ fn on_state(app: &AppHandle, snap: &Value) {
         tray::Mode::Ports => "app_ports",
     });
     let ms = l.ms(c.verified_ms);
+    if c.gave_up {
+        if !before.gave_up {
+            notify(app, l.get("gave_up"), l.get(if blocked { "gave_up_blocked_body" } else { "gave_up_body" }));
+        }
+        return;
+    }
     if blocked {
         if !before.blocked {
             notify(app, l.get("blocking"), l.get("blocking_body"));
@@ -84,6 +96,7 @@ fn on_state(app: &AppHandle, snap: &Value) {
     match (before.on, on) {
         (false, true) => notify(app, &l.fill("connected", &[("name", &name)]), &body("connected_body")),
         (true, true) => notify(app, &l.fill("switched", &[("name", &name)]), &body("switched_body")),
+        (true, false) if c.retrying => notify(app, l.get("retrying"), l.get("retrying_body")),
         (true, false) => notify(app, l.get("disconnected"), l.get("disconnected_body")),
         (false, false) => {}
     }
@@ -197,8 +210,8 @@ static THEME: std::sync::Mutex<Option<(Option<Theme>, Color)>> = std::sync::Mute
 /// webview's prefers-color-scheme, and the page could then never see Windows change.
 fn theme_paint(theme: &str, follow: bool) -> Option<(Option<Theme>, Color)> {
     let (theme, bg) = match theme {
-        "light" => (Theme::Light, Color(0xf5, 0xf5, 0xf7, 0xff)),
-        "dark" => (Theme::Dark, Color(0x14, 0x14, 0x16, 0xff)),
+        "light" => (Theme::Light, Color(0xdf, 0xec, 0xe8, 0xff)),
+        "dark" => (Theme::Dark, Color(0x0b, 0x11, 0x12, 0xff)),
         _ => return None,
     };
     Some((if follow { None } else { Some(theme) }, bg))
@@ -527,15 +540,15 @@ mod tests {
 
     #[test]
     fn theme_paint_matches_the_page_background() {
-        assert_eq!(theme_paint("light", false), Some((Some(Theme::Light), Color(0xf5, 0xf5, 0xf7, 0xff))));
-        assert_eq!(theme_paint("dark", false), Some((Some(Theme::Dark), Color(0x14, 0x14, 0x16, 0xff))));
+        assert_eq!(theme_paint("light", false), Some((Some(Theme::Light), Color(0xdf, 0xec, 0xe8, 0xff))));
+        assert_eq!(theme_paint("dark", false), Some((Some(Theme::Dark), Color(0x0b, 0x11, 0x12, 0xff))));
         assert_eq!(theme_paint("system", false), None);
         assert_eq!(theme_paint("", true), None);
     }
 
     #[test]
     fn following_windows_leaves_the_window_theme_unset() {
-        assert_eq!(theme_paint("light", true), Some((None, Color(0xf5, 0xf5, 0xf7, 0xff))));
-        assert_eq!(theme_paint("dark", true), Some((None, Color(0x14, 0x14, 0x16, 0xff))));
+        assert_eq!(theme_paint("light", true), Some((None, Color(0xdf, 0xec, 0xe8, 0xff))));
+        assert_eq!(theme_paint("dark", true), Some((None, Color(0x0b, 0x11, 0x12, 0xff))));
     }
 }
