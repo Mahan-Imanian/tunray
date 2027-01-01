@@ -343,6 +343,7 @@ jobs:
           check armeabi-v7a armv7 armeabi-v7a
           check x86_64 x86_64 x86_64
           check x86 x86 x86
+          node scripts/check-android-xray.mjs out/*.apk
           ls -l out
       - uses: actions/upload-artifact@v4
         with:
