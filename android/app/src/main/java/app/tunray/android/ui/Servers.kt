@@ -594,7 +594,7 @@ internal fun ServerRow(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val quiet = scheme.onSurfaceVariant
     Column(
-        modifier.fillMaxWidth().clip(stackedShape(first, last, 26.dp, 0.dp)).background(fill).drawBehind {
+        modifier.fillMaxWidth().background(fill, stackedShape(first, last, 26.dp, 0.dp)).drawBehind {
             val inset = 74.dp.toPx()
             if (!last) drawRect(edge, Offset(if (rtl) 0f else inset, size.height - 1.dp.toPx()), Size(size.width - inset, 1.dp.toPx()))
         },
