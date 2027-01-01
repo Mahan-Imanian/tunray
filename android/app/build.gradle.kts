@@ -68,7 +68,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     // Xray runs as its own process, so it has to be a real file in the app's library folder.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // The engine checks Xray's hash, and stripping changes it. Gradle strips as soon as there's an NDK.
+            keepDebugSymbols += "**/libxray.so"
+        }
+    }
     androidResources { generateLocaleConfig = false }
     testOptions {
         unitTests {
