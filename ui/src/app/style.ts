@@ -956,10 +956,10 @@ export const CSS = `
 
 
 .hy-menu { min-width:240px; padding:5px !important; border-radius:12px !important; background:var(--pop) !important; box-shadow:0 18px 44px var(--sh-55), 0 0 0 1px var(--fg-09) !important; }
-.hy-menu [data-slot=context-menu-item], .hy-menu [data-slot=dropdown-menu-item] { height:32px; gap:10px; padding:0 10px; border-radius:8px; font-size:13px; color:var(--menu-t); cursor:default; }
-.hy-menu [data-slot=context-menu-item] svg, .hy-menu [data-slot=dropdown-menu-item] svg { width:15px; height:15px; color:var(--menu-t2); flex:none; }
-.hy-menu [data-slot=context-menu-item][data-highlighted], .hy-menu [data-slot=dropdown-menu-item][data-highlighted] { background:var(--fg-08); color:var(--t-strong); }
-.hy-menu [data-slot=context-menu-item][data-highlighted] svg { color:var(--menu-t); }
+.hy-menu :is([data-slot=context-menu-item], [data-slot=context-menu-sub-trigger]), .hy-menu [data-slot=dropdown-menu-item] { height:32px; gap:10px; padding:0 10px; border-radius:8px; font-size:13px; color:var(--menu-t); cursor:default; }
+.hy-menu :is([data-slot=context-menu-item], [data-slot=context-menu-sub-trigger]) svg, .hy-menu [data-slot=dropdown-menu-item] svg { width:15px; height:15px; color:var(--menu-t2); flex:none; }
+.hy-menu :is([data-slot=context-menu-item], [data-slot=context-menu-sub-trigger])[data-highlighted], .hy-menu [data-slot=dropdown-menu-item][data-highlighted] { background:var(--fg-08); color:var(--t-strong); }
+.hy-menu :is([data-slot=context-menu-item], [data-slot=context-menu-sub-trigger])[data-highlighted] svg { color:var(--menu-t); }
 .hy-menu [data-slot=context-menu-item][data-disabled] { opacity:.45; }
 .hy-menu [data-slot=context-menu-separator], .hy-menu [data-slot=dropdown-menu-separator] { margin:5px 6px; height:1px; background:var(--fg-08); }
 .hy-menu .mi-primary { color:var(--t-strong); font-weight:600; }

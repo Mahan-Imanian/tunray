@@ -42,6 +42,8 @@ import { WarpCountry } from './WarpCountry'
 import { WarpSetupToast } from './WarpSetup'
 import { ServicesCheck } from './ServicesCheck'
 import { CleanIpDialog } from './CleanIpDialog'
+import { EntryDialog } from './EntryDialog'
+import { canHaveEntry } from './entry'
 import { canShare, copyLinks } from './share'
 import { ContextMenu } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -188,6 +190,7 @@ export default function VpnApp() {
   const [authFor, setAuthFor] = useState<{ id: string; name: string; then: boolean } | null>(null)
   const [trustFor, setTrustFor] = useState<{ id: string; name: string } | null>(null)
   const [cleanFor, setCleanFor] = useState<{ id: string; name: string } | null>(null)
+  const [entryFor, setEntryFor] = useState<string[] | null>(null)
   const [qrFor, setQrFor] = useState<string[] | null>(null)
   const [editFor, setEditFor] = useState<{ id: string; name: string; group: string } | null>(null)
   const [groupAsk, setGroupAsk] = useState<GroupAsk | null>(null)
@@ -1537,6 +1540,7 @@ export default function VpnApp() {
                     <MenuRow>
                       {(menuFor) => {
                         const menuPicks = picks.length > 1 && picks.includes(menuFor ?? '') ? picks.length : 1
+                        const entryIds = menuPicks > 1 ? picks : menuFor ? [menuFor] : []
                         return (
                           <ServerMenu
                             server={menuFor ? byId.get(menuFor) : undefined}
@@ -1563,6 +1567,7 @@ export default function VpnApp() {
                             onWarp={(server) => setWarpFor({ server, find: false })}
                             onWarpFind={(server) => setWarpFor({ server, find: true })}
                             onNewIp={newIp && !changingIp ? newIp.run : undefined}
+                            onEntry={entryIds.every((id) => byId.has(id) && canHaveEntry(byId.get(id)!, servers, subs)) ? () => setEntryFor(entryIds) : undefined}
                             onShowGroup={(g) => setGroup(g)}
                             groups={mine}
                             onMove={(id, to) => moveTo(menuPicks > 1 ? picks : [id], to)}
@@ -1749,6 +1754,7 @@ export default function VpnApp() {
                           <div className="kv"><span>{t('Security')}</span><span>{cur.security === 'none' ? t('None') : cur.security}</span></div>
                           <div className="kv"><span>{t('Port')}</span><span>{cur.port}</span></div>
                           <div className="kv"><span>{t('Group')}</span><span>{cur.group}</span></div>
+                          {cur.entry && <div className="kv"><span>{t('Entry server')}</span><span>{byId.get(cur.entry.id)?.name ?? t('removed')}</span></div>}
                           {cur.warp?.through && <div className="kv"><span>{t('Through')}</span><span>{cur.warp.through}</span></div>}
                           {cur.needs_auth && (
                             <div className="kv">
@@ -1883,6 +1889,7 @@ export default function VpnApp() {
           if (!v) setAddSource(undefined)
         }}
         groups={mine} into={into} initialSource={addSource} onImport={runImport} onFiles={importFiles} demo={kind === 'demo'} call={call} servers={servers} hasSubs={subs.length > 0} onConnect={connect} />
+      <EntryDialog ids={entryFor} subs={subs} servers={servers} call={call} onClose={() => setEntryFor(null)} />
       <GroupDialog
         ask={groupAsk}
         call={call}

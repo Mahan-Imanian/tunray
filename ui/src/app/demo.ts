@@ -606,6 +606,14 @@ export function createDemoBackend(): Backend {
         made.add(req.group)
         pushState()
         return { name: req.group }
+      case 'set_entry':
+        servers.forEach((s) => {
+          if (!req.ids.includes(s.id)) return
+          s.entry = req.entry ? { id: req.entry, always: req.always } : null
+          s.through_entry = !!req.entry && req.always
+        })
+        pushState()
+        return null
       case 'speed_test_current': {
         const s = servers.find((x) => x.id === conn.live_id)
         if (conn.phase !== 'on' || !s) throw new Error("Connect first to test this connection's speed")

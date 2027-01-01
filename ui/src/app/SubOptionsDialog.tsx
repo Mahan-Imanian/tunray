@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { Loader2, SlidersHorizontal } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { entriesFor } from './entry'
 import { known, ms, t } from './i18n'
 import { Switch } from '@/components/ui/switch'
 import { Picker } from './Picker'
@@ -30,14 +31,6 @@ function preview(filter: string, names: string[]): { kept: number } | { bad: tru
   }
 }
 
-/** Servers that can carry this subscription's servers: from outside it, not OpenVPN, without an entry of their own.
- *  WARP servers come first, since that's what most people pick. */
-function entryChoices(sub: SubView, subs: SubView[], servers: ServerView[]) {
-  const chained = new Set(subs.filter((s) => s.entry).map((s) => s.name))
-  const warp = (s: ServerView) => (s.group === 'WARP' ? 0 : 1)
-  return servers.filter((s) => s.group !== sub.name && s.protocol !== 'OpenVPN' && !chained.has(s.group)).sort((a, b) => warp(a) - warp(b))
-}
-
 /** Per-subscription options: the User-Agent sent to the provider, a filter on server names, and an entry server. */
 export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: SubView | null; subs: SubView[]; servers: ServerView[]; call: Call; onClose: () => void }) {
   const dark = useDark()
@@ -49,7 +42,7 @@ export function SubOptionsDialog({ sub, subs, servers, call, onClose }: { sub: S
   const seen = cur ? preview(cur.filter, names) : null
   const uaOk = !cur || (cur.ua.trim().length <= 200 && /^[\x20-\x7e]*$/.test(cur.ua.trim()))
   const changed = !!sub && !!cur && (cur.ua.trim() !== (sub.user_agent ?? '') || cur.filter.trim() !== (sub.filter ?? '') || cur.entry !== (sub.entry ?? '') || cur.device !== !!sub.device_id)
-  const choices = sub ? entryChoices(sub, subs, servers) : []
+  const choices = sub ? entriesFor(servers.filter((s) => s.group === sub.name).map((s) => s.id), servers, subs) : []
 
   const close = () => {
     setDraft(null)

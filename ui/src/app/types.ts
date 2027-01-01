@@ -40,6 +40,10 @@ export type ServerView = {
   warp?: { http2: boolean; sni: string; ipv6?: boolean; opener?: boolean; stun?: boolean; decoy?: boolean; wireguard?: boolean; second?: boolean; port?: number; address?: string; through?: string } | null
   /** The country sites see through it, once read. */
   country?: string
+  /** The server that carries its connection, always or only when it doesn't connect directly. `gone`: no longer in the list. */
+  entry?: { id: string; always: boolean; gone?: boolean } | null
+  /** It goes through that entry on this network. */
+  through_entry?: boolean
   /** How reliably it worked on this network, from 0 to 1. */
   steady?: number
   /** The switching rules leave it out, so only the user connects to it. */
@@ -123,6 +127,7 @@ export type FailureCause =
   | 'masque_old_service'
   | 'no_ipv6'
   | 'warp_no_server'
+  | 'entry_gone'
   | 'insecure_link'
 
 /** How far the test of one group is. */
@@ -278,7 +283,7 @@ export type EngineEvent =
   | { type: 'server_moved'; from: string; to: string }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'vpn_retrying' | 'engine_retrying' | 'gave_up' | 'gave_up_blocked' | 'tests_blocked' | 'moved_faster' | 'trying_next' | 'on_dns' | 'other_vpn_off' | 'other_vpn_back'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server' | 'name_blocked'; tried_ways?: boolean; amount?: number; cause?: FailureCause; other_vpn?: string }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'vpn_retrying' | 'engine_retrying' | 'gave_up' | 'gave_up_blocked' | 'tests_blocked' | 'moved_faster' | 'trying_next' | 'on_dns' | 'other_vpn_off' | 'other_vpn_back' | 'entry_gone'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server' | 'name_blocked'; tried_ways?: boolean; amount?: number; cause?: FailureCause; other_vpn?: string }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }
@@ -293,6 +298,8 @@ export type Request =
   | { type: 'rename_group'; name: string; to: string }
   | { type: 'remove_group'; name: string }
   | { type: 'move_servers'; ids: string[]; group: string }
+  /** An empty `entry` takes the entry server away. */
+  | { type: 'set_entry'; ids: string[]; entry: string; always: boolean }
   | { type: 'remove'; ids: string[] }
   | { type: 'test'; ids: string[] | null; kind: TestKind; concurrency: number | null }
   /** Without a group it stops every test. */

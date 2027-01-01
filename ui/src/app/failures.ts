@@ -26,6 +26,7 @@ const TITLES = {
   on_dns: () => 'Connected to {name}',
   other_vpn_off: () => 'TunRay turned off {name}',
   other_vpn_back: () => '{name} turned itself back on',
+  entry_gone: () => 'The entry server {name} is gone',
 } as const
 
 const WHY = {
@@ -81,6 +82,7 @@ const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: strin
   masque_old_service: { why: () => t('WARP servers and entry servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or Whole PC with this server.') },
   no_ipv6: { why: () => t("The server's address is IPv6, and this internet connection has none."), next: () => t('Pick IPv4 in WARP settings if it is a WARP server, or use another server.') },
   warp_no_server: { why: () => t('WARP is set to come out in a country where you have no server.'), next: () => t('Pick another country in Settings, under Connection, or add a server there.'), settings: 'connection' },
+  entry_gone: { why: () => t('Its entry server was removed, and it never connects directly.'), next: () => t("Pick another entry server or none in the server's menu.") },
   fragment_old_service: { why: () => t('Splitting the TLS hello in VPN mode needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the split off in Settings, under Censorship.'), settings: 'censorship' },
   finalmask_old_service: { why: () => t("This server's TLS split, F&F, decoy or cipher suites need a newer TunRay service in VPN mode."), next: () => t('Reinstall TunRay to update it.') },
   insecure_link: { why: () => t('This link turns certificate checks off (insecure=1), which Xray no longer allows.'), next: () => t("If the server uses its own certificate, pick Trust certificate in the server's menu. Otherwise ask your provider for a link with pcs.") },
@@ -156,6 +158,11 @@ export function explainFailure(e: Notice): Failure {
   if (e.kind === 'vpn_retrying') return { title, lead: t("It couldn't start again, so apps go online without the VPN. TunRay keeps trying to turn it back on.") }
   if (e.kind === 'other_vpn_off') return { title, lead: t("Only one VPN can carry all traffic. TunRay doesn't turn it back on when you disconnect.") }
   if (e.kind === 'other_vpn_back') return { title, lead: t("Turn it off in its own app, or it can get in the way of TunRay's VPN mode.") }
+  if (e.kind === 'entry_gone')
+    return {
+      title: e.server ? title : t('An entry server is gone'),
+      lead: e.cause ? t("Servers that always use it don't connect until you pick another entry server or none.") : t('The servers that used it connect directly from now on.'),
+    }
   if (e.kind === 'gave_up') return { title, lead: t('Traffic goes out directly, without the VPN. Connect to try again.') }
   if (e.kind === 'gave_up_blocked') return { title, lead: t('The internet stays blocked until you connect, disconnect or turn off the kill switch.') }
   if (e.kind === 'engine_retrying') return { title, lead: t('TunRay keeps trying to connect again. Until then, apps go online without it.'), detail: e.detail?.trim() || undefined }

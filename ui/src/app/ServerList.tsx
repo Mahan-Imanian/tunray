@@ -64,6 +64,7 @@ const ServerRow = memo(function ServerRow({ s, index, count, top, active, select
     RES[testing ? 'testing' : s.result].t,
     s.bps != null ? t('downloads at {speed}', { speed: mbps(s.bps) }) : '',
     s.via_vpn ? t('only through another VPN') : '',
+    s.entry?.gone ? t('no entry') : s.through_entry ? t('via entry') : '',
     live ? t('connected') : '',
   ]
   return (
@@ -102,6 +103,11 @@ const ServerRow = memo(function ServerRow({ s, index, count, top, active, select
       </span>
       <span className="tags" aria-hidden>
         {s.via_vpn && (s.result === 'ok' || s.result === 'slow') && <i className="via">{t('via VPN')}</i>}
+        {s.entry?.gone ? (
+          <i title={t('Its entry server was removed, and it never connects directly.')}>{t('no entry')}</i>
+        ) : (
+          s.through_entry && <i title={t('It connects through its entry server on this network')}>{t('via entry')}</i>
+        )}
         <i>{s.protocol}</i>
         {s.security !== 'none' && <i>{s.security}</i>}
         <i>{s.transport}</i>
