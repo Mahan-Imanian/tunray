@@ -708,7 +708,7 @@ A server you added yourself can go through another server when it doesn't work o
 your network. Pick **Entry server** in its menu, then a WARP server or any other
 that isn't OpenVPN and has no entry server of its own. There are two ways to use it:
 
-- **When it doesn't connect directly:** TunRay tries the server directly first,
+- **Only when needed:** TunRay tries the server directly first,
   with its other ways past filters. If only the entry gets through, TunRay uses it
   on that network. A test or another network tries a direct connection again.
 - **Always:** TunRay never connects to the server directly, also not in tests. If
