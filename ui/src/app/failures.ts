@@ -185,7 +185,7 @@ export function explainFailure(e: Notice): Failure {
   const action = fix ?? (find ? { label: t('Find what works'), run: find } : other && { label: t('Connect to the fastest'), run: other })
   lines.push(...why)
   if (find && (!e.diagnosis || e.diagnosis === 'server')) lines.push(t('What gets through to WARP changes with the network. TunRay can look for a way that works now.'))
-  else if (e.diagnosis && !over) {
+  else if (e.diagnosis && e.diagnosis !== 'decoy' && !over) {
     lines.push((WHY[e.diagnosis] ?? WHY.server)())
     if (e.tried_ways && e.diagnosis !== 'offline') lines.push(t('TunRay also tried the ways past a filter, and none got through.'))
   }
