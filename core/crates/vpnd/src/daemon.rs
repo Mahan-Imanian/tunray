@@ -3985,6 +3985,7 @@ impl Daemon {
     /// The check after an unchecked start. A pass refreshes the result. A miss brings back the previous server
     /// (checked as usual), or disconnects if there was none.
     async fn check_unverified(self: &Arc<Self>, profile: Profile, socks: String, probe: String, prev: Option<String>, generation: u64) {
+        let moves = self.net_moves.load(std::sync::atomic::Ordering::SeqCst);
         let r = connect::verify_retry(&socks, &probe, 3, connect::verify_timeout(&profile)).await;
         let mut inner = self.inner.lock().await;
         let current = self.conn_gen.load(std::sync::atomic::Ordering::SeqCst) == generation && inner.session.as_ref().is_some_and(|s| s.profile.id == profile.id);
@@ -4001,6 +4002,8 @@ impl Daemon {
                 drop(inner);
                 self.broadcast_state().await;
             }
+            // The network went, which says nothing about the server. The check after a network change takes over.
+            Err(_) if self.recovering.load(std::sync::atomic::Ordering::SeqCst) || self.net_moves.load(std::sync::atomic::Ordering::SeqCst) != moves => {}
             Err(error) => {
                 let why = plain_error(&format!("{error:#}"));
                 let back = prev.filter(|p| *p != profile.id).and_then(|p| inner.profiles.iter().find(|x| x.id == p).map(|x| (x.id.clone(), x.name.clone())));
