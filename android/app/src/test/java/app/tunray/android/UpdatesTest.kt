@@ -79,6 +79,8 @@ class UpdatesTest {
 
     @Before
     fun setUp() {
+        // Android makes the installer on first use without a lock, and two threads at once would each get their own list of sessions.
+        context.packageManager.packageInstaller
         Prefs.load(context)
         I18n.use(context, Lang.En)
         App.broken.value = null
