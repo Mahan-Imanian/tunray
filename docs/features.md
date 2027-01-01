@@ -6,6 +6,13 @@ This list describes the Windows app. The pages for [Linux](linux.md),
 
 ## Testing
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/servers-dark.png">
+    <img src="assets/servers-light.png" alt="The Servers page: twelve servers sorted by delay from 47 to 241 ms, with the details of Frankfurt 1 beside them." width="820">
+  </picture>
+</p>
+
 - Real-delay tests through Xray, in parallel, with live progress and a Stop
   button. The list re-ranks itself fastest first as results arrive.
 - Delay measured over an open connection, the way v2rayN measures it, so the
@@ -167,6 +174,20 @@ This list describes the Windows app. The pages for [Linux](linux.md),
 
 ## Rules and visibility
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/rules-dark.webp">
+    <img src="assets/rules-light.webp" alt="The Rules page with four rules and the presets for Iranian and Chinese sites below." width="820">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.webp">
+    <img src="assets/overview-light.webp" alt="The Overview page with the route through Frankfurt 1, the health checks and the server counts." width="820">
+  </picture>
+</p>
+
 - Send sites or whole apps direct, through the server, or block them. Pick an
   app from the ones running, shown with their icons and names, or browse for
   its `.exe`. Presets for Iranian, Chinese and Russian sites, including large
@@ -180,6 +201,13 @@ This list describes the Windows app. The pages for [Linux](linux.md),
   the server is the problem.
 
 ## Everyday
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/settings-dark.webp">
+    <img src="assets/settings-light.webp" alt="General settings: the theme, the language, reduced motion and what TunRay does at startup." width="820">
+  </picture>
+</p>
 
 - English, فارسی, 中文 and Русский, with a right-to-left layout for Persian.
 - Light and dark themes. TunRay follows the Windows setting until you pick

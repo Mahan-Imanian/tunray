@@ -1,5 +1,12 @@
 TunRay 0.3.1 comes to Android, Linux and Mac. It finds working servers sooner and can reach servers your network blocks by name.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/hero-dark.webp">
+    <img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/hero-light.webp" alt="TunRay 0.3.1 on a PC and on an Android phone, with sample data." width="900">
+  </picture>
+</p>
+
 ## Download
 
 | System | Most people | Other files |
