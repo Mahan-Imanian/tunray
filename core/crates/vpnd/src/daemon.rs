@@ -1377,6 +1377,8 @@ pub struct Daemon {
     /// How often the network changed, and the change `net_key` is up to date with.
     net_moves: std::sync::atomic::AtomicU64,
     net_known: std::sync::atomic::AtomicU64,
+    /// `net_moves` when VPN mode last went live.
+    vpn_moves: std::sync::atomic::AtomicU64,
     /// Held while finding out which network this is.
     learning: Mutex<()>,
     /// Test results of the networks the PC isn't on.
@@ -1568,6 +1570,7 @@ impl Daemon {
             net_key: Default::default(),
             net_moves: Default::default(),
             net_known: Default::default(),
+            vpn_moves: Default::default(),
             learning: Default::default(),
             net_results: std::sync::Mutex::new(net_results),
             net_salt,
@@ -5904,7 +5907,9 @@ impl Daemon {
                     self.confirm_block();
                 }
                 if !status.running && status.phase == vpn_svc::proto::Phase::Idle {
-                    let quick_failed = status.error.as_deref().is_some_and(|e| e.starts_with(vpn_svc::proto::QUICK_CHECK_FAILED));
+                    // A check that failed while the network changed says nothing about the server, so it starts again.
+                    let moved = self.net_moves.load(std::sync::atomic::Ordering::SeqCst) != self.vpn_moves.load(std::sync::atomic::Ordering::SeqCst);
+                    let quick_failed = !moved && status.error.as_deref().is_some_and(|e| e.starts_with(vpn_svc::proto::QUICK_CHECK_FAILED));
                     // An OpenVPN tunnel that passed nothing next to another VPN may be that VPN's filters, so the
                     // notice names it and the server's result is kept.
                     let other_vpn = if quick_failed && status.error.as_deref().and_then(cause_of) == Some("ovpn_no_traffic") { other_vpn_label().await } else { None };
@@ -6241,6 +6246,7 @@ impl Daemon {
                 {
                     let mut inner = self.inner.lock().await;
                     inner.vpn = Some((profile.clone(), ms));
+                    self.vpn_moves.store(self.net_moves.load(std::sync::atomic::Ordering::SeqCst), std::sync::atomic::Ordering::SeqCst);
                     self.note_on(&profile.id);
                     // A start that checks after going live can still fail, and then goes back to this one.
                     inner.vpn_prev = if !swapped && (fresh.is_some() || !check_first) { prev.filter(|p| *p != profile.id) } else { None };

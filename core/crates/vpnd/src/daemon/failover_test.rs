@@ -737,6 +737,30 @@ async fn a_session_stopped_again_and_again_starts_with_waits() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_first_check_that_fails_in_a_network_change_isnt_the_servers_fault() {
+    let (live, up) = server("live", "g", 5).await;
+    let (daemon, dir, ok, _) = lost_vpn("moved", &live, &up, false).await;
+    for moved in [true, false] {
+        ok.store(true, SeqCst);
+        up.store(true, SeqCst);
+        assert!(comes_on(&daemon, 60).await);
+        // The retries that brought it back have to be over.
+        tokio::time::sleep(Duration::from_secs(17)).await;
+        daemon.inner.lock().await.results.entry(live.id.clone()).or_default().real = Some(LastResult::Ok { ms: 5 });
+        if moved {
+            daemon.net_moves.fetch_add(1, SeqCst);
+        }
+        let error = Some(format!("{}: the server did not answer through Xray", vpn_svc::proto::QUICK_CHECK_FAILED));
+        daemon.on_svc_event(vpn_svc::proto::Event::Status { status: vpn_svc::proto::Status { error, ..Default::default() } }).await;
+        let real = daemon.inner.lock().await.results[&live.id].real.clone();
+        assert_eq!(matches!(real, Some(LastResult::Ok { .. })), moved, "{real:?}");
+        assert!(daemon.snapshot().await.conn.retrying, "moved: {moved}");
+    }
+    daemon.disconnect().await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_block_holds_while_a_stopped_session_waits() {
     use vpn_svc::proto::{HOLD_BLOCK_VERSION, Request};
     for (tag, version, refuses) in [("holds", HOLD_BLOCK_VERSION, false), ("old-service", HOLD_BLOCK_VERSION - 1, false), ("refused", HOLD_BLOCK_VERSION, true)] {
