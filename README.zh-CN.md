@@ -102,17 +102,6 @@ macOS 应用需要 macOS 13.3 或更高版本。目前只在 GitHub 的测试用
 
 ## 功能
 
-### 看清流量的去向
-
-一个页面就能看到从电脑经过服务器的路径、连接状态，以及应用访问过的网站。
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.webp">
-    <img src="docs/assets/overview-light.webp" alt="TunRay 的“概览”页面，正通过 Frankfurt 1 连接" width="820">
-  </picture>
-</p>
-
 ### 决定哪些流量走服务器
 
 让某个网站或整个应用直连、走服务器，或直接屏蔽。更改立即生效，无需断开连接。

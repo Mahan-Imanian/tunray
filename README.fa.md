@@ -111,17 +111,6 @@ winget install MahanImanian.TunRay
   <img src="docs/assets/servers-fa.png" alt="صفحه سرورها در TunRay به فارسی: دوازده سرور با تأخیر 47 تا 241 میلی ثانیه" width="820">
 </p>
 
-### ببینید اتصالتان از کجا میگذرد
-
-مسیر از رایانه تا سرور، سلامت اتصال و سایت‌هایی که برنامه‌ها باز کرده‌اند در یک صفحه است.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.webp">
-    <img src="docs/assets/overview-light.webp" alt="صفحه نمای کلی TunRay با مسیر اتصال از طریق Frankfurt 1" width="820">
-  </picture>
-</p>
-
 ### انتخاب کنید چه چیزی از سرور بگذرد
 
 یک سایت یا کل یک برنامه را مستقیم، از طریق سرور یا مسدود کنید. تغییر همان لحظه اعمال میشود.

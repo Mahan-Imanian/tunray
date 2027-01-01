@@ -102,17 +102,6 @@ winget install MahanImanian.TunRay
 
 ## Возможности
 
-### Видно, куда идёт трафик
-
-На одной странице: путь от компьютера через сервер, состояние соединения и сайты, которые открывали приложения.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.webp">
-    <img src="docs/assets/overview-light.webp" alt="Страница «Обзор» в TunRay: подключение через Frankfurt 1" width="820">
-  </picture>
-</p>
-
 ### Вы решаете, что идёт через сервер
 
 Отправляйте сайт или целое приложение напрямую, через сервер или блокируйте. Изменение действует сразу, без отключения.

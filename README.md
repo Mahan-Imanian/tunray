@@ -182,19 +182,6 @@ The [user guide](docs/user-guide.md) covers every setting.
 
 ## Features
 
-### See where your traffic goes
-
-The overview shows the route from your PC through the server, how healthy the
-connection is and the sites your apps reached. When something fails, TunRay says
-whether your internet, your network or the server is the problem.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.webp">
-    <img src="docs/assets/overview-light.webp" alt="The Overview page: connected from this PC through Frankfurt 1 to the internet, with the mode, the rules in use, the last health checks and twelve working servers." width="820">
-  </picture>
-</p>
-
 ### Choose what goes through the server
 
 Send a site or a whole app direct, through the server, or block it. The change
