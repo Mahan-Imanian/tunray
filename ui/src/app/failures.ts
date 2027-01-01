@@ -154,6 +154,7 @@ export function explainFailure(e: Notice): Failure {
       action: openSettings ? { label: t('Switching rules'), run: () => openSettings?.('switching') } : undefined,
     }
   if (e.kind === 'tests_blocked' && e.diagnosis === 'offline') return { title, lead: t('The internet connection dropped during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
+  if (e.kind === 'tests_blocked' && e.diagnosis === 'decoy') return { title, lead: t("These servers need a decoy, and the kill switch stops decoys in VPN mode, so this test can't tell whether they work. Results left out: {n}.", { n: e.amount ?? 0 }) }
   if (e.kind === 'tests_blocked') return { title, lead: t('The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.', { n: e.amount ?? 0 }) }
   if (e.kind === 'vpn_retrying') return { title, lead: t("It couldn't start again, so apps go online without the VPN. TunRay keeps trying to turn it back on.") }
   if (e.kind === 'other_vpn_off') return { title, lead: t("Only one VPN can carry all traffic. TunRay doesn't turn it back on when you disconnect.") }

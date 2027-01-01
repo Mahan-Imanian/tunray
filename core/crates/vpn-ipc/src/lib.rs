@@ -947,7 +947,7 @@ pub enum Event {
         /// Codes the app explains in the user's language: "connect_failed", "switch_failed", "vpn_failed", "server_down",
         /// "kill_switch_blocking" (VPN mode dropped and the kill switch blocks traffic), "vpn_retrying" (VPN mode couldn't
         /// start again and is off, and TunRay keeps trying), "engine_retrying" (the same in the other modes, after Xray kept stopping), "gave_up" and "gave_up_blocked" (TunRay stopped trying, and the kill switch lets traffic out or still blocks it), "tests_blocked" (failed tests
-        /// weren't saved, because the kill switch blocked or, with diagnosis "offline", the network was gone), "rules_unmet" (the server TunRay picked doesn't fit the switching
+        /// weren't saved, because the kill switch blocked or, with diagnosis "offline", the network was gone or, with "decoy", the kill switch kept their decoys in), "rules_unmet" (the server TunRay picked doesn't fit the switching
         /// rules, and no other one answered), "moved_faster" (a background retest moved the connection to
         /// `server`, which answered in `amount` ms, from `kept`), "other_vpn_off" (TunRay disconnected `other_vpn` for a
         /// start the user asked for), "other_vpn_back" (that VPN connected again by itself) or "entry_gone" (`amount`
@@ -958,7 +958,7 @@ pub enum Event {
         server: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kept: Option<String>,
-        /// "offline", "filtered" or "server".
+        /// "offline", "filtered" or "server", and "decoy" for "tests_blocked".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         diagnosis: Option<String>,
         /// Days left for "sub_expiring", percent used for "sub_quota", unsaved results for "tests_blocked",

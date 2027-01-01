@@ -49,6 +49,7 @@ versions may change behaviour and settings.
 
 ### Fixed
 
+- With VPN mode and the kill switch on, TunRay no longer says that the kill switch blocked a test when the servers it left out only needed a decoy, and background retests no longer show that message.
 - When VPN mode ends by itself, TunRay connects again. Before, it stayed off, and with the kill switch on, the block ended too.
 - While TunRay is open, another program on the PC can no longer stop its VPN mode. The service only takes that from the TunRay that started it.
 - Automatic WARP setup now searches near what already answered and tries fewer ports that don't.

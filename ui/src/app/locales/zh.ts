@@ -798,6 +798,7 @@ const dict: Record<string, string> = {
   "Open Connection settings": "打开连接设置",
   "The kill switch blocked traffic during the test, so a failed result may not mean the server is down. Results left out: {n}.": "测试时断网保护拦截了流量，所以失败结果不一定说明服务器不可用。未保存的结果：{n}。",
   "The internet connection dropped during the test, so a failed result may not mean the server is down. Results left out: {n}.": "测试时网络断开了，所以失败结果不一定说明服务器不可用。未保存的结果：{n}。",
+  "These servers need a decoy, and the kill switch stops decoys in VPN mode, so this test can't tell whether they work. Results left out: {n}.": "这些服务器需要诱饵，而断网保护在 VPN 模式下会拦截诱饵，所以这次测试无法判断它们是否可用。未保存的结果：{n}。",
   "TunRay keeps trying to reconnect. Disconnect to let traffic out directly.": "TunRay 会一直尝试重新连接。断开连接可让流量直接发出。",
   "Traffic is no longer blocked": "流量不再被拦截",
   "VPN mode was turned off, and the kill switch works in VPN mode only": "VPN 模式已关闭，而断网保护只在 VPN 模式下有效",

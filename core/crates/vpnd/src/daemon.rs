@@ -1311,6 +1311,8 @@ pub struct Daemon {
     direct: std::sync::Mutex<Option<DirectTestView>>,
     /// Failed test results not saved during this test run, because the kill switch blocked the test's traffic.
     unsaved_failures: std::sync::atomic::AtomicUsize,
+    /// How many of those need a decoy, which the kill switch doesn't let out in VPN mode.
+    unsaved_decoys: std::sync::atomic::AtomicUsize,
     /// When a running test last found no network, in ms.
     offline_at: std::sync::atomic::AtomicU64,
     /// When a running test last asked, in ms, and whether the network was gone.
@@ -1643,6 +1645,7 @@ impl Daemon {
             keep_vpn: Default::default(),
             direct: Default::default(),
             unsaved_failures: Default::default(),
+            unsaved_decoys: Default::default(),
             offline_at: Default::default(),
             line: Default::default(),
             #[cfg(test)]
@@ -2370,6 +2373,7 @@ impl Daemon {
             let mut ok = 0usize;
             let mut failed = None;
             self.unsaved_failures.store(0, std::sync::atomic::Ordering::SeqCst);
+            self.unsaved_decoys.store(0, std::sync::atomic::Ordering::SeqCst);
             let batch = |list: Vec<Profile>, concurrency: Option<usize>, cancel: CancellationToken| {
                 let (me, kind) = (self.clone(), kind.clone());
                 async move { if list.is_empty() { (0, None) } else { me.test_batch(&list, &kind, concurrency, &cancel).await } }
@@ -2474,23 +2478,33 @@ impl Daemon {
             let unsaved = self.unsaved_failures.swap(0, std::sync::atomic::Ordering::SeqCst);
             if unsaved > 0 {
                 let title = "Failed tests weren't saved".to_string();
-                let offline = !self.blocked.load(std::sync::atomic::Ordering::SeqCst) && self.offline_at.load(std::sync::atomic::Ordering::SeqCst) >= began;
-                let why = if offline { "The internet connection dropped" } else { "The kill switch blocked traffic" };
-                let detail = format!("{why} during the test, so {unsaved} failed result(s) may not mean those servers are down.");
+                let decoys = self.unsaved_decoys.load(std::sync::atomic::Ordering::SeqCst) == unsaved;
+                // The network may have gone just before the run, see `cut_short`.
+                let tries = self.inner.lock().await.settings.test_timeout_secs * 2000;
+                let offline = !decoys && !self.blocked.load(std::sync::atomic::Ordering::SeqCst) && self.offline_at.load(std::sync::atomic::Ordering::SeqCst) + tries >= began;
+                let detail = if decoys {
+                    format!("{unsaved} server(s) need a decoy, and the kill switch stops decoys in VPN mode, so this test can't tell whether they work.")
+                } else {
+                    let why = if offline { "The internet connection dropped" } else { "The kill switch blocked traffic" };
+                    format!("{why} during the test, so {unsaved} failed result(s) may not mean those servers are down.")
+                };
                 self.push_log("warning", "app", format!("{title}: {detail}"));
-                let _ = self.events.send(Event::Notice {
-                    level: "warning".into(),
-                    title,
-                    detail: Some(detail),
-                    kind: Some("tests_blocked".into()),
-                    server: None,
-                    kept: None,
-                    diagnosis: offline.then(|| "offline".into()),
-                    amount: Some(unsaved as _),
-                    cause: None,
-                    other_vpn: None,
-                    tried_ways: false,
-                });
+                // Like its other trouble, a background run's goes to the log only.
+                if background.is_none() {
+                    let _ = self.events.send(Event::Notice {
+                        level: "warning".into(),
+                        title,
+                        detail: Some(detail),
+                        kind: Some("tests_blocked".into()),
+                        server: None,
+                        kept: None,
+                        diagnosis: if decoys { Some("decoy".into()) } else { offline.then(|| "offline".into()) },
+                        amount: Some(unsaved as _),
+                        cause: None,
+                        other_vpn: None,
+                        tried_ways: false,
+                    });
+                }
             }
             let auto = self.inner.lock().await.settings.remove_failed_after_test;
             // Servers are never removed after a run the user didn't start.
@@ -3144,13 +3158,14 @@ impl Daemon {
             // nothing answers, so a failure says nothing about the server. Saving it could get the server removed as failed.
             let needs_decoy = inner.results.get(&r.id).is_some_and(|r| r.split == Some(vpn_core::antifilter::Step::Decoy))
                 || inner.profiles.iter().any(|p| p.id == r.id && vpn_core::decoy::needed(&inner.with_entry(p)));
-            if matches!(last, LastResult::Failed { .. })
-                && (self.blocked.load(std::sync::atomic::Ordering::SeqCst)
-                    || needs_decoy && inner.decoy_barred()
-                    || inner.testing.as_ref().is_some_and(|t| t.doubtful.contains(&r.id))
-                    || self.cut_short(inner.settings.test_timeout_secs))
-            {
+            let unclear =
+                self.blocked.load(std::sync::atomic::Ordering::SeqCst) || inner.testing.as_ref().is_some_and(|t| t.doubtful.contains(&r.id)) || self.cut_short(inner.settings.test_timeout_secs);
+            let no_decoy = needs_decoy && inner.decoy_barred();
+            if matches!(last, LastResult::Failed { .. }) && (unclear || no_decoy) {
                 self.unsaved_failures.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if !unclear {
+                    self.unsaved_decoys.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
                 if let Some(t) = inner.testing.as_mut() {
                     t.count(&r.id);
                 }
@@ -7845,6 +7860,30 @@ mod kill_switch_tests {
         daemon.blocked.store(false, SeqCst);
         daemon.record_test(result("a", Outcome::Failed { reason: "timed out".into() }), &super::TestKind::Real, false).await;
         assert!(matches!(daemon.inner.lock().await.results.get("a").and_then(|r| r.real.clone()), Some(super::LastResult::Failed { .. })));
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // The kill switch keeps decoys in while VPN mode is on, without blocking anything else.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn servers_that_need_a_decoy_are_not_blamed_on_a_block() {
+        use std::sync::atomic::Ordering::SeqCst;
+        use vpn_core::tester::{Outcome, TestResult};
+        let (d, daemon) = daemon("no-decoy");
+        {
+            let mut inner = daemon.inner.lock().await;
+            inner.settings.kill_switch = true;
+            inner.vpn = Some((vpn_core::parse::parse_link("trojan://pw@192.0.2.1:443#live").unwrap(), 1));
+            inner.results.entry("a".into()).or_default().split = Some(vpn_core::antifilter::Step::Decoy);
+        }
+        let failed = |id: &str| TestResult { id: id.into(), outcome: Outcome::Failed { reason: "timed out".into() }, via_vpn: false, country: None };
+        daemon.record_test(failed("a"), &super::TestKind::Real, false).await;
+        daemon.record_test(failed("b"), &super::TestKind::Real, false).await;
+        assert_eq!((daemon.unsaved_failures.load(SeqCst), daemon.unsaved_decoys.load(SeqCst)), (1, 1));
+        daemon.blocked.store(true, SeqCst);
+        daemon.record_test(failed("a"), &super::TestKind::Real, false).await;
+        assert_eq!((daemon.unsaved_failures.load(SeqCst), daemon.unsaved_decoys.load(SeqCst)), (2, 1));
         drop(daemon);
         let _ = std::fs::remove_dir_all(&d);
     }
