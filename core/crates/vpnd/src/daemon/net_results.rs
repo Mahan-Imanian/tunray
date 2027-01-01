@@ -130,7 +130,8 @@ impl Daemon {
             before.is_some()
         };
         if moved {
-            self.push_log("info", "app", "This PC is on another network, so the list shows the results last measured on it".into());
+            let device = if cfg!(target_os = "android") { "The phone" } else { "This PC" };
+            self.push_log("info", "app", format!("{device} is on another network, so the list shows the results last measured on it"));
         }
     }
 }
