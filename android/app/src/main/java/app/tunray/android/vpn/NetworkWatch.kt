@@ -15,6 +15,7 @@ import android.os.Looper
 import android.telephony.TelephonyManager
 import app.tunray.android.engine.Engine
 import java.net.Inet4Address
+import java.net.Inet6Address
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
@@ -145,6 +146,15 @@ object NetworkWatch {
                 p.linkAddresses.filter { it.address is Inet4Address }.forEach { a ->
                     addJsonArray {
                         add(a.address.hostAddress)
+                        add(a.prefixLength)
+                    }
+                }
+            }
+            putJsonArray("ipv6") {
+                p.linkAddresses.filter { it.address is Inet6Address }.forEach { a ->
+                    addJsonArray {
+                        // Link-local ones come with the interface's name after a %.
+                        add(a.address.hostAddress.orEmpty().substringBefore('%'))
                         add(a.prefixLength)
                     }
                 }

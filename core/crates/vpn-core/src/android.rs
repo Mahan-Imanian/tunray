@@ -3,7 +3,7 @@
 //! What the Android app tells the engine: the VPN interface it opened and the network the phone is on. Android keeps
 //! both from native code, so the app passes them in.
 
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
@@ -41,6 +41,8 @@ pub struct Network {
     /// "wifi", "cellular", "ethernet" or "other".
     pub transport: String,
     pub ipv4: Vec<(Ipv4Addr, u8)>,
+    /// Empty as well when the app didn't say.
+    pub ipv6: Vec<(Ipv6Addr, u8)>,
     pub gateway: Option<Ipv4Addr>,
     pub dns: Vec<String>,
     /// The mobile operator's numeric code on a cellular network.
@@ -68,9 +70,27 @@ pub fn signature() -> String {
     network().map(|n| signature_of(&n)).unwrap_or_default()
 }
 
+/// The network parts of its IPv6 addresses. A phone gives itself new addresses in the same one all day.
+fn prefixes(n: &Network) -> Vec<String> {
+    let mut all: Vec<String> = n
+        .ipv6
+        .iter()
+        .filter(|(ip, _)| !ip.is_unicast_link_local())
+        .map(|(ip, bits)| {
+            let bits = (*bits).min(64);
+            let mask = u128::MAX.checked_shl(128 - u32::from(bits)).unwrap_or(0);
+            format!("{}/{bits}", Ipv6Addr::from(u128::from(*ip) & mask))
+        })
+        .collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
 fn signature_of(n: &Network) -> String {
     let mut ips: Vec<String> = n.ipv4.iter().filter(|(ip, _)| !ip.is_link_local()).map(|(ip, bits)| format!("{ip}/{bits}")).collect();
     ips.sort();
+    ips.extend(prefixes(n));
     format!("{} {} {}", n.handle, n.interface, ips.join(","))
 }
 
@@ -83,7 +103,7 @@ pub fn adapters() -> Vec<Adapter> {
             if_type: if n.transport == "wifi" { 71 } else { 6 },
             up: true,
             ipv4: n.ipv4,
-            ipv6: Vec::new(),
+            ipv6: n.ipv6.into_iter().map(|a| a.0).collect(),
             dialup_vpn: false,
         })
         .into_iter()
@@ -107,11 +127,14 @@ fn id_of(n: &Network, salt: &[u8]) -> Option<NetworkId> {
         }
         format!("cellular {}", n.operator)
     } else {
-        let gateway = n.gateway?;
-        let bits = n.ipv4.first().map(|a| a.1).unwrap_or_default();
+        // With IPv6 alone there is no such address for the router, so the network's own prefix stands for it.
+        let place = match n.gateway {
+            Some(gateway) => format!("{gateway}/{}", n.ipv4.first().map(|a| a.1).unwrap_or_default()),
+            None => prefixes(n).first()?.clone(),
+        };
         let mut dns = n.dns.clone();
         dns.sort();
-        format!("{} {gateway}/{bits} {}", n.transport, dns.join(","))
+        format!("{} {place} {}", n.transport, dns.join(","))
     };
     Some(NetworkId { network: Some(key_of(salt, "network", raw.as_bytes())), router: None })
 }
@@ -159,6 +182,23 @@ mod tests {
         assert!(!signature_of(&v6_only).is_empty());
         let renewed = Network { dns: vec!["9.9.9.9".into()], ..home.clone() };
         assert_eq!(signature_of(&home), signature_of(&renewed));
+    }
+
+    #[test]
+    fn ipv6_counts_by_its_prefix() {
+        let v6 = |ip: &str| Network { interface: "wlan0".into(), transport: "wifi".into(), ipv6: vec![("fe80::1".parse().unwrap(), 64), (ip.parse().unwrap(), 64)], ..Default::default() };
+        let (a, same, other) = (v6("2001:db8:1:2::a"), v6("2001:db8:1:2::b"), v6("2001:db8:1:3::a"));
+        assert_eq!(signature_of(&a), signature_of(&same));
+        assert_ne!(signature_of(&a), signature_of(&other));
+        assert_eq!(id_of(&a, b"s"), id_of(&same, b"s"));
+        assert_ne!(id_of(&a, b"s"), id_of(&other, b"s"));
+        assert_eq!(id_of(&Network { ipv6: Vec::new(), ..a.clone() }, b"s"), None);
+        // On a network with IPv4 the key stays what it was before IPv6 was told.
+        assert_eq!(id_of(&wifi(), b"s"), id_of(&Network { ipv6: a.ipv6.clone(), ..wifi() }, b"s"));
+        let old: Network = serde_json::from_str(r#"{"interface":"wlan0","ipv4":[["192.168.1.23",24]]}"#).unwrap();
+        assert!(old.ipv6.is_empty());
+        let new: Network = serde_json::from_str(r#"{"interface":"wlan0","ipv6":[["2001:db8::1",64]]}"#).unwrap();
+        assert_eq!(new.ipv6.len(), 1);
     }
 
     #[test]
