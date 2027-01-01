@@ -261,9 +261,12 @@ tile ends the other VPN, because Android runs one at a time.
 
 - **Block traffic if the connection ends** keeps the VPN open without a server.
   TunRay goes on trying, and apps get no internet until it's back or you
-  disconnect.
-- Android's own **Always-on VPN** with **Block connections without VPN** is
-  stronger, because Android enforces it even when TunRay isn't running. The row
+  disconnect. If another VPN app takes over, the block ends and a notification
+  says so.
+- Android's own **Always-on VPN** with **Block connections without VPN** also
+  works when TunRay isn't running. In our test on Android 9 it let no connection
+  out, but name lookups still went out while TunRay was disconnected. Newer
+  Android versions weren't tested for this. The row
   in Settings opens that page, and from Android 10 it shows whether the setting
   is on while TunRay is running. While it's on and TunRay is disconnected, apps
   have no internet.
