@@ -59,7 +59,7 @@ The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob
 - On Linux and macOS, TunRay asks for your password to set up or update what VPN mode needs.
 - On Windows, Linux and macOS, OpenVPN servers work in VPN mode only, with `dev tun` configs.
 - On Windows, VPN mode is unavailable if TunRay is installed outside Program Files, or next to a VPN whose firewall blocks other adapters.
-- While an update installs on Windows, the VPN is off and apps go online directly, also with the kill switch on.
+- TunRay disconnects for an update, and apps go online directly until it reconnects, also with the kill switch on.
 - If TunRay's Windows service crashes, traffic can get out for a few seconds before the kill switch blocks again.
 - When you turn on VPN mode, TunRay first turns off another VPN that takes all traffic: WireGuard tunnels on Windows, WireGuard and OpenVPN running as a service on Linux. On Windows this was tested with a stand-in service, not with the WireGuard app. Turn off any other VPN yourself, and every VPN on a Mac.
 - On Android, **Block traffic** ends when another VPN app takes over, because Android allows one VPN at a time.

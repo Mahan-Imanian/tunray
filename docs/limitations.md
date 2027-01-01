@@ -26,8 +26,8 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
 - The kill switch has been run live on Windows only in a virtual machine. On Windows, while it
   blocks and the local network is allowed, name lookups can still go to your
   router, which passes them on to your provider. It works in VPN mode only,
-  and not while another VPN stays connected. While an update installs, the
-  block is off and apps go online directly. If the TunRay service crashes,
+  and not while another VPN stays connected. TunRay disconnects for an
+  update, and apps go online directly until it reconnects. If the TunRay service crashes,
   traffic can get out for a few seconds before the block is back. It lets TunRay's own Xray and
   OpenVPN through, so tests and reconnects work while it blocks. That also
   means some UDP that Xray sends direct while connected can still leave
