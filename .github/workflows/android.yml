@@ -1,0 +1,41 @@
+name: Android tests
+
+# Runs the app's unit tests and lint. The release workflow only builds the app.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Fetch the SDK
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdk" --licenses > /dev/null
+          "$sdk" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+      - name: Run the tests and lint
+        working-directory: android
+        run: bash ./gradlew --no-daemon --continue testDebugUnitTest lintDebug
+      - name: Count the tests
+        if: always()
+        run: |
+          cat android/app/build/test-results/testDebugUnitTest/*.xml | grep -o '<testsuite [^>]*>' |
+            awk '{for(i=1;i<=NF;i++){split($i,a,"\"");if($i~/^tests=/)t+=a[2];if($i~/^skipped=/)s+=a[2];if($i~/^failures=/)f+=a[2];if($i~/^errors=/)e+=a[2]}}END{print t" tests, "f" failures, "e" errors, "s" skipped"}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-tests
+          retention-days: 5
+          path: |
+            android/app/build/reports/tests
+            android/app/build/reports/lint-results-debug.html
+            android/app/build/test-results/testDebugUnitTest/*.xml
