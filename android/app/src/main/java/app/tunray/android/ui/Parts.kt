@@ -383,8 +383,10 @@ fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier 
 fun MainButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val scheme = MaterialTheme.colorScheme
-    val colors = if (danger) ButtonDefaults.buttonColors(scheme.error, scheme.onError) else ButtonDefaults.buttonColors(scheme.primary, scheme.onPrimary)
-    Button(onClick, modifier.squish(press).heightIn(min = 56.dp), enabled, RoundedCornerShape(50), colors, contentPadding = PaddingValues(20.dp, 12.dp), interactionSource = press) { ButtonLabel(text, icon) }
+    // Its fill is drawn under the button, so the clay lies on it.
+    val fill = if (danger) scheme.error else scheme.primary
+    val colors = ButtonDefaults.buttonColors(Color.Transparent, if (danger) scheme.onError else scheme.onPrimary)
+    Button(onClick, modifier.squish(press).then(if (enabled) Modifier.background(fill, CircleShape).clay(CircleShape, true) else Modifier).heightIn(min = 56.dp), enabled, RoundedCornerShape(50), colors, contentPadding = PaddingValues(20.dp, 12.dp), interactionSource = press) { ButtonLabel(text, icon) }
 }
 
 /** What is pressed gives way a little. A row does this without being composed again. */
