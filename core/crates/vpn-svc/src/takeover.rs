@@ -11,8 +11,20 @@ const GONE_IN: Duration = Duration::from_secs(8);
 pub struct Other {
     pub label: String,
     adapter: String,
-    /// The command that disconnects it, or None when only its own app can.
-    off: Option<Vec<String>>,
+    /// How to disconnect it, or None when only its own app can.
+    off: Option<Off>,
+}
+
+/// The command that does it.
+#[cfg(not(windows))]
+type Off = Vec<String>;
+
+#[cfg(windows)]
+enum Off {
+    /// A connection from Windows' own VPN settings, by its name.
+    Ras(String),
+    /// The service that runs a WireGuard tunnel.
+    Service(String),
 }
 
 impl Other {
@@ -55,7 +67,22 @@ pub fn find() -> Vec<Other> {
         .collect()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+pub fn find() -> Vec<Other> {
+    use vpn_core::netenv;
+    let adapters = netenv::adapters().unwrap_or_default();
+    let vpns: Vec<_> = adapters.iter().filter(|a| netenv::vpn_connected(a)).collect();
+    if vpns.is_empty() {
+        return Vec::new();
+    }
+    let ways: Vec<u64> = [[1, 1, 1, 1], [8, 8, 8, 8], [9, 9, 9, 9]].into_iter().filter_map(|ip| win::way_to(ip.into())).collect();
+    vpns.into_iter().filter(|a| ways.iter().filter(|w| **w == a.luid).count() >= 2).map(|a| Other { label: netenv::vpn_label(a), adapter: a.name.clone(), off: win::off(a) }).collect()
+}
+
+#[cfg(windows)]
+pub use win::is_admin;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn find() -> Vec<Other> {
     Vec::new()
 }
@@ -63,12 +90,10 @@ pub fn find() -> Vec<Other> {
 /// Disconnects them, and gives the names of those still connected after a few seconds.
 pub fn end(list: &[Other]) -> Vec<String> {
     for o in list {
-        let Some((program, args)) = o.off.as_ref().and_then(|c| c.split_first()) else { continue };
-        let done = std::process::Command::new(program).args(args).env("LC_ALL", "C").stdin(std::process::Stdio::null()).output();
-        match done {
-            Ok(r) if r.status.success() => tracing::info!("asked {} to disconnect", o.label),
-            Ok(r) => tracing::warn!("{} couldn't be disconnected: {}", o.label, String::from_utf8_lossy(&r.stderr).trim()),
-            Err(e) => tracing::warn!("{} couldn't be disconnected: {e}", o.label),
+        let Some(off) = &o.off else { continue };
+        match turn_off(off) {
+            Ok(()) => tracing::info!("asked {} to disconnect", o.label),
+            Err(e) => tracing::warn!("{} couldn't be disconnected: {e:#}", o.label),
         }
     }
     let t0 = std::time::Instant::now();
@@ -81,6 +106,135 @@ pub fn end(list: &[Other]) -> Vec<String> {
             return left;
         }
         std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[cfg(windows)]
+use win::turn_off;
+
+#[cfg(not(windows))]
+fn turn_off(off: &Off) -> anyhow::Result<()> {
+    use anyhow::Context;
+    let (program, args) = off.split_first().context("no command")?;
+    let r = std::process::Command::new(program).args(args).env("LC_ALL", "C").stdin(std::process::Stdio::null()).output()?;
+    anyhow::ensure!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr).trim());
+    Ok(())
+}
+
+#[cfg(windows)]
+mod win {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+
+    use anyhow::{Context, Result, ensure};
+    use vpn_core::netenv::Adapter;
+    use windows_service::service::{ServiceAccess, ServiceState};
+    use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
+    use windows_sys::Win32::Foundation::{HANDLE, NO_ERROR};
+    use windows_sys::Win32::NetworkManagement::IpHelper::{GetBestRoute2, MIB_IPFORWARD_ROW2};
+    use windows_sys::Win32::NetworkManagement::Rras::{HRASCONN, RASCONNW, RasEnumConnectionsW, RasHangUpW};
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_INET};
+    use windows_sys::Win32::Security::{GetTokenInformation, IsWellKnownSid, SID_AND_ATTRIBUTES, TOKEN_GROUPS, TOKEN_QUERY, TokenGroups, WinBuiltinAdministratorsSid};
+    use windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId;
+    use windows_sys::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
+
+    use super::Off;
+
+    const GROUP_ENABLED: u32 = 0x4;
+    /// An administrator's program that isn't elevated has the group this way.
+    const GROUP_DENY_ONLY: u32 = 0x10;
+
+    /// Whether the program on the other end of the pipe belongs to an administrator of this PC, elevated or not. Any
+    /// doubt counts as no.
+    pub fn is_admin(pipe: HANDLE) -> bool {
+        // SAFETY: each handle is checked before it's owned, and the buffer is aligned and as long as Windows asked for.
+        unsafe {
+            let mut pid = 0u32;
+            if GetNamedPipeClientProcessId(pipe, &mut pid) == 0 {
+                return false;
+            }
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                return false;
+            }
+            let process = OwnedHandle::from_raw_handle(process);
+            let mut token: HANDLE = std::ptr::null_mut();
+            if OpenProcessToken(process.as_raw_handle(), TOKEN_QUERY, &mut token) == 0 {
+                return false;
+            }
+            let token = OwnedHandle::from_raw_handle(token);
+            let mut len = 0u32;
+            GetTokenInformation(token.as_raw_handle(), TokenGroups, std::ptr::null_mut(), 0, &mut len);
+            if (len as usize) < std::mem::size_of::<TOKEN_GROUPS>() {
+                return false;
+            }
+            let mut buf = vec![0u64; (len as usize).div_ceil(8)];
+            if GetTokenInformation(token.as_raw_handle(), TokenGroups, buf.as_mut_ptr().cast(), len, &mut len) == 0 {
+                return false;
+            }
+            let groups = buf.as_ptr().cast::<TOKEN_GROUPS>();
+            let list = std::slice::from_raw_parts((&raw const (*groups).Groups).cast::<SID_AND_ATTRIBUTES>(), (*groups).GroupCount as usize);
+            list.iter().any(|g| g.Attributes & (GROUP_ENABLED | GROUP_DENY_ONLY) != 0 && IsWellKnownSid(g.Sid, WinBuiltinAdministratorsSid) != 0)
+        }
+    }
+
+    /// The adapter Windows would send traffic to this address through.
+    pub fn way_to(ip: std::net::Ipv4Addr) -> Option<u64> {
+        // SAFETY: plain data that Windows fills in, and the address is a valid IPv4 one.
+        unsafe {
+            let mut dest: SOCKADDR_INET = std::mem::zeroed();
+            dest.Ipv4.sin_family = AF_INET;
+            dest.Ipv4.sin_addr.S_un.S_addr = u32::from_ne_bytes(ip.octets());
+            let mut best: MIB_IPFORWARD_ROW2 = std::mem::zeroed();
+            let mut source: SOCKADDR_INET = std::mem::zeroed();
+            (GetBestRoute2(std::ptr::null(), 0, std::ptr::null(), &dest, 0, &mut best, &mut source) == NO_ERROR).then_some(best.InterfaceLuid.Value)
+        }
+    }
+
+    pub fn off(a: &Adapter) -> Option<Off> {
+        if a.dialup_vpn {
+            return ras().iter().any(|(_, name)| *name == a.name).then(|| Off::Ras(a.name.clone()));
+        }
+        // The WireGuard app names a tunnel's service after the tunnel, as it does the adapter.
+        let service = format!("WireGuardTunnel${}", a.name);
+        let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT).ok()?;
+        let state = manager.open_service(&service, ServiceAccess::QUERY_STATUS).ok()?.query_status().ok()?.current_state;
+        (state == ServiceState::Running).then_some(Off::Service(service))
+    }
+
+    pub fn turn_off(off: &Off) -> Result<()> {
+        match off {
+            Off::Ras(name) => {
+                let (conn, _) = ras().into_iter().find(|(_, n)| n == name).context("it isn't connected any more")?;
+                // SAFETY: the handle is the one Windows just listed.
+                let rc = unsafe { RasHangUpW(conn) };
+                ensure!(rc == 0, "Windows gave error {rc}");
+            }
+            Off::Service(name) => {
+                let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+                manager.open_service(name, ServiceAccess::STOP)?.stop()?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The connections from Windows' own VPN settings that are on, with their names.
+    fn ras() -> Vec<(HRASCONN, String)> {
+        let size = std::mem::size_of::<RASCONNW>() as u32;
+        let mut list: Vec<RASCONNW> = (0..16)
+            .map(|_| {
+                // SAFETY: RASCONNW is plain data, and dwSize tells Windows which version this is.
+                let mut c: RASCONNW = unsafe { std::mem::zeroed() };
+                c.dwSize = size;
+                c
+            })
+            .collect();
+        let (mut bytes, mut count) = (size * list.len() as u32, 0u32);
+        // SAFETY: the buffer holds as many entries as `bytes` says.
+        if unsafe { RasEnumConnectionsW(list.as_mut_ptr(), &mut bytes, &mut count) } != 0 {
+            return Vec::new();
+        }
+        let text = |w: &[u16]| String::from_utf16_lossy(&w[..w.iter().position(|&c| c == 0).unwrap_or(w.len())]);
+        list.iter().take(count as usize).filter(|c| text(&c.szDeviceType).eq_ignore_ascii_case("vpn")).map(|c| (c.hrasconn, text(&c.szEntryName))).collect()
     }
 }
 

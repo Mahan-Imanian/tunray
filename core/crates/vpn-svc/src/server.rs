@@ -370,7 +370,11 @@ pub async fn run(ctrl: Arc<Controller>, cancel: CancellationToken, idle_exit: bo
                     continue;
                 }
                 match slots.clone().try_acquire_owned() {
-                    Ok(permit) => { tokio::spawn(serve_client(ctrl.clone(), connected, false, permit)); }
+                    Ok(permit) => {
+                        use std::os::windows::io::AsRawHandle;
+                        let admin = crate::takeover::is_admin(connected.as_raw_handle());
+                        tokio::spawn(serve_client(ctrl.clone(), connected, admin, permit));
+                    }
                     Err(_) => drop(connected),
                 }
             }
