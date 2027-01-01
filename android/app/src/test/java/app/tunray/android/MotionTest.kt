@@ -206,6 +206,7 @@ class MotionTest {
             state.copy(status = Status.On, s = state.s.copy(conn = live)),
             state.copy(status = Status.Reconnecting, s = state.s.copy(conn = live)),
             state.copy(status = Status.Blocked, s = state.s.copy(conn = live)),
+            state.copy(status = Status.Waiting),
         )
         val sizes = listOf(DpSize(412.dp, 892.dp), DpSize(360.dp, 740.dp), DpSize(320.dp, 640.dp), DpSize(320.dp, 568.dp), DpSize(740.dp, 360.dp), DpSize(800.dp, 1280.dp))
         // Long labels only matter where there is little room.
@@ -220,7 +221,7 @@ class MotionTest {
                 assertTrue("$lang $to ${now.status}: ${gap}dp to the next button", gap >= 12f)
                 main.boundsInRoot
             }
-            assertEquals("$lang $to", listOf(places[0]), places.distinct())
+            assertEquals("$lang $to ${states.map { it.status }.zip(places) { s, r -> "$s ${r.top}" }}", listOf(places[0]), places.distinct())
         }
     }
 

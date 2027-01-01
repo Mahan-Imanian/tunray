@@ -70,6 +70,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -94,6 +95,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -220,6 +222,7 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
         val none = h.ready && h.s.servers.isEmpty() && h.status == Status.Off && h.broken == null
         val failed = h.status.idle && (model.problem != null || h.broken != null) || h.status == Status.Blocked || h.status == Status.Waiting
         val bar = 56.dp
+        val chart = rememberBackdrop()
         val map = @Composable { modifier: Modifier, covered: Dp ->
             Box(modifier) {
                 CountryMap(h.s.servers, focus.country.takeIf { h.race == null || h.status == Status.On }, h.home, h.race, h.status, failed, top + bar, covered, Modifier.fillMaxSize().then(if (low) Modifier else Modifier.under(chart))) { model.use(Pick(it.group, it.id)) }
@@ -239,7 +242,6 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
         // The panel's own height is only known once it's laid out.
         var tall by rememberSaveable { mutableFloatStateOf(400f) }
         val density = LocalDensity.current
-        val chart = rememberBackdrop()
         Row(Modifier.fillMaxSize().padding(start = start)) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 map(Modifier.fillMaxSize(), tall.dp + foot)
@@ -388,7 +390,7 @@ private fun Told(delay: Int) {
 internal fun Figure(value: String, style: TextStyle, color: Color = LocalContentColor.current) = CompositionLocalProvider(LocalContentColor provides color, LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(Modifier, Arrangement.spacedBy(4.dp)) {
         Rolling(value.substringBefore(' '), style, Modifier.alignByBaseline())
-        Text(value.substringAfter(' ', ""), Modifier.alignByBaseline(), color = if (color == MaterialTheme.colorScheme.onSurface || color == MaterialTheme.colorScheme.onBackground) MaterialTheme.colorScheme.onSurfaceVariant else color, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+        Text(value.substringAfter(' ', ""), Modifier.alignByBaseline(), color = if (color == MaterialTheme.colorScheme.onSurface || color == MaterialTheme.colorScheme.onBackground) MaterialTheme.colorScheme.onSurfaceVariant else color, style = if (style.fontSize.value > 40) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium) else MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
     }
 }
 
@@ -844,11 +846,15 @@ private fun Hop(modifier: Modifier, server: Server?, race: Race?, lead: Boolean,
             else if (server != null) Coin(server, size)
         }
         val shown by animateFloatAsState(if (waiting && !lead) 0f else 1f, tween(180), label = "delay")
+        Box(Modifier.padding(top = 2.dp).wrapContentWidth(unbounded = true), Alignment.Center) {
+        // Some scripts stand taller than the numbers, so all are as tall as the one with a word.
+        if (!lead) Text(t("Fastest"), Modifier.alpha(0f), style = type.labelMedium.tabular, maxLines = 1, softWrap = false)
         Text(
-            if (lead) t("Fastest") else delay?.let { iso(ms(it)) } ?: "–", Modifier.padding(top = 2.dp).graphicsLayer { alpha = shown }.wrapContentWidth(unbounded = true),
+            if (lead) t("Fastest") else delay?.let { iso(ms(it)) } ?: "–", Modifier.graphicsLayer { alpha = shown },
             if (lead) scheme.onSurface else if (server?.real?.failed == true) scheme.error else if (delay == null) scheme.onSurfaceVariant else if (delay >= SLOW) ink.slow else scheme.onSurface,
             style = type.labelMedium.tabular, maxLines = 1, softWrap = false,
         )
+        }
     }
 }
 
