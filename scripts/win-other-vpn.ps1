@@ -296,14 +296,14 @@ try {
   do { Start-Sleep 1; $service = (Send-Request @{ type = 'get_state' }).data.conn.vpn_service } while ($service -ne 'ready' -and (Get-Date) -lt $end)
   Confirm-That ($service -eq 'ready') "the engine finds the service ($service)"
 
-  # A server on this machine, as in win-check.ps1. Its own traffic leaves on the real adapter. It asks DNS itself,
-  # because the kill switch lets TunRay's Xray through but not Windows' own lookups.
+  # A server on this machine, as in win-check.ps1. Its own traffic leaves on the real adapter. It asks DNS itself
+  # over HTTPS, because VPN mode blocks port 53 outside the tunnel for a server on this machine.
   $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
   $own = (Get-NetIPAddress -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv4)[0].IPAddress
   $uuid = [guid]::NewGuid().ToString()
   @{
     log = @{ loglevel = 'info'; dnsLog = $true; access = "$work\server.log"; error = "$work\server.log" }
-    dns = @{ servers = @('1.1.1.1', '8.8.8.8'); queryStrategy = 'UseIPv4' }
+    dns = @{ servers = @('https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'); queryStrategy = 'UseIPv4' }
     inbounds = @(@{ listen = $own; port = 24443; protocol = 'vless'; settings = @{ clients = @(@{ id = $uuid }); decryption = 'none' } }, @{ listen = '127.0.0.1'; port = 24444; protocol = 'http' })
     outbounds = @(@{ protocol = 'freedom'; streamSettings = @{ sockopt = @{ interface = $route.InterfaceAlias; domainStrategy = 'UseIPv4' } } })
   } | ConvertTo-Json -Depth 10 | Set-Content "$work\server.json"
@@ -320,6 +320,9 @@ try {
     if ($answers) { break }
   }
   Confirm-That $answers 'the test server reaches the internet without TunRay'
+  # TunRay checks lookups through this name.
+  & "$env:SystemRoot\System32\curl.exe" -s -m 15 -x http://127.0.0.1:24444 -o NUL https://dns.google/
+  Write-Result ($LASTEXITCODE -eq 0) 'the test server reaches dns.google'
   $added = Send-Request @{ type = 'import'; source = @{ from = 'text'; text = "vless://$uuid@${own}:24443?encryption=none&type=tcp#check" } }
   Confirm-That ($added.ok -and $added.data.ids) 'the test server can be added'
   $target = $added.data.ids[0]
