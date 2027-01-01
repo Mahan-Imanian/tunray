@@ -88,7 +88,7 @@ impl Ask for Plain {
         let id = rand::random();
         let q = wire::question(id, name)?;
         let silent = self.silent.load(Ordering::Relaxed);
-        if silent < SILENT || silent % AGAIN == 0 {
+        if silent < SILENT || silent.is_multiple_of(AGAIN) {
             match tokio::time::timeout(PATIENCE, over_udp(at, id, name, &q)).await {
                 Ok(answer) => {
                     self.silent.store(0, Ordering::Relaxed);
