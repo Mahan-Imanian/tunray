@@ -11,7 +11,6 @@
 
 <p>Популярным клиентам вроде v2rayN нужно больше секунды, чтобы проверить серверы, а при смене сервера они обрывают соединение. TunRay: лёгкий клиент для Windows, Linux, macOS и Android, написанный на Rust. Он проверяет 20 серверов примерно за десятую долю секунды, переключается примерно за 15&nbsp;мс, даже посреди проверки, и работает с VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN, а также с прокси SOCKS5 и HTTP.</p>
 
-[![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
@@ -28,8 +27,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/servers-dark.png">
-    <img src="docs/assets/servers-light.png" alt="Страница «Серверы» в TunRay: двенадцать серверов с задержкой от 47 до 241 мс, подключён Frankfurt 1 в режиме VPN." width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp">
+    <img src="docs/assets/hero-light.webp" alt="TunRay на компьютере и на телефоне с Android: список серверов с задержками и серверы на карте." width="900">
   </picture>
 </p>
 
@@ -103,6 +102,60 @@ winget install MahanImanian.TunRay
 
 ## Возможности
 
+### Видно, куда идёт трафик
+
+На одной странице: путь от компьютера через сервер, состояние соединения и сайты, которые открывали приложения.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.webp">
+    <img src="docs/assets/overview-light.webp" alt="Страница «Обзор» в TunRay: подключение через Frankfurt 1" width="820">
+  </picture>
+</p>
+
+### Вы решаете, что идёт через сервер
+
+Отправляйте сайт или целое приложение напрямую, через сервер или блокируйте. Изменение действует сразу, без отключения.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.webp">
+    <img src="docs/assets/rules-light.webp" alt="Страница «Правила» в TunRay с четырьмя правилами" width="820">
+  </picture>
+</p>
+
+### TunRay на Android
+
+Тот же движок и тот же Xray. Карта показывает, в каких странах ваши серверы, и задержку самого быстрого в каждой.
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-home-dark.png">
+        <img src="docs/assets/android-home-light.png" alt="Серверы на карте" width="270">
+      </picture>
+    </td>
+    <td align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-servers-dark.png">
+        <img src="docs/assets/android-servers-light.png" alt="Сначала самые быстрые" width="270">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Серверы на карте</sub></td>
+    <td align="center"><sub>Сначала самые быстрые</sub></td>
+  </tr>
+</table>
+</div>
+
+<p align="center"><sub>На всех снимках показаны примерные данные.</sub></p>
+
+<details>
+<summary><b>Полный список возможностей</b></summary>
+
 - Протоколы VLESS (с REALITY и XHTTP), VMess, Trojan, Shadowsocks, Hysteria2 и WireGuard, а также прокси SOCKS5 и HTTP. HTTP-прокси передаёт только TCP, поэтому звонки, игры и другие приложения, которым нужен UDP, через него не работают.
 - Cloudflare WARP одной кнопкой: TunRay пробует много адресов, портов и имён сайтов по WireGuard, HTTP/2 и HTTP/3 в вашей сети, проверяет лучшие реальными данными и добавляет их в список. Свои серверы не нужны. WARP поддерживается сам: TunRay помнит, что проходит в каждой сети, а когда WARP перестаёт работать, в фоне ищет новый путь, в том числе на портах и адресах, которые проходят фильтры мобильных сетей. Кнопка «Новый IP» меняет IP-адрес (страна остаётся прежней). Транспорт, адрес, порт и SNI (например `chatgpt.com`) можно задать и вручную.
 - Сервер входа для подписки («предыдущий прокси» в других приложениях): к её серверам подключение идёт через другой сервер, например WARP, — для провайдеров, которые не пускают адреса из вашей страны.
@@ -143,6 +196,8 @@ winget install MahanImanian.TunRay
 - Автообновление: новая версия скачивается в фоне, её подпись проверяется, и в один клик TunRay перезапускается и сам переподключается.
 - Интерфейс на русском, English, 中文 и فارسی.
 - Светлая и тёмная темы. TunRay следует настройке Windows, пока вы не выберете тему в **Настройки › Оформление** или через Ctrl K.
+
+</details>
 
 ## Помощь и сообщения о проблемах
 

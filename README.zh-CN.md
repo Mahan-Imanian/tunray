@@ -11,7 +11,6 @@
 
 <p>v2rayN 等常用客户端测试服务器要花一秒以上，切换服务器时还会断开连接。TunRay 是用 Rust 编写的轻量客户端，支持 Windows、Linux、macOS 和 Android。它约十分之一秒就能测完 20 台服务器，切换只需约 15&nbsp;毫秒（测试中途也一样），支持 VLESS、VMess、Trojan、Shadowsocks、Hysteria2、WireGuard、OpenVPN 以及 SOCKS5 和 HTTP 代理。</p>
 
-[![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
@@ -28,8 +27,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/servers-dark.png">
-    <img src="docs/assets/servers-light.png" alt="TunRay 的“服务器”页面：十二台服务器，延迟 47 至 241 毫秒，已在 VPN 模式下连接 Frankfurt 1。" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp">
+    <img src="docs/assets/hero-light.webp" alt="电脑和安卓手机上的 TunRay：电脑显示服务器列表和延迟，手机在地图上显示服务器。" width="900">
   </picture>
 </p>
 
@@ -103,6 +102,60 @@ macOS 应用需要 macOS 13.3 或更高版本。目前是测试版，只在 GitH
 
 ## 功能
 
+### 看清流量的去向
+
+一个页面就能看到从电脑经过服务器的路径、连接状态，以及应用访问过的网站。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.webp">
+    <img src="docs/assets/overview-light.webp" alt="TunRay 的“概览”页面，正通过 Frankfurt 1 连接" width="820">
+  </picture>
+</p>
+
+### 决定哪些流量走服务器
+
+让某个网站或整个应用直连、走服务器，或直接屏蔽。更改立即生效，无需断开连接。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.webp">
+    <img src="docs/assets/rules-light.webp" alt="TunRay 的“规则”页面，共有四条规则" width="820">
+  </picture>
+</p>
+
+### 在安卓手机上使用
+
+同样的引擎，同样的 Xray。地图显示服务器所在的国家，以及每个国家最快服务器的延迟。
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-home-dark.png">
+        <img src="docs/assets/android-home-light.png" alt="地图上的服务器" width="270">
+      </picture>
+    </td>
+    <td align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-servers-dark.png">
+        <img src="docs/assets/android-servers-light.png" alt="最快的排在最前" width="270">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><sub>地图上的服务器</sub></td>
+    <td align="center"><sub>最快的排在最前</sub></td>
+  </tr>
+</table>
+</div>
+
+<p align="center"><sub>所有图片均为示例数据。</sub></p>
+
+<details>
+<summary><b>完整功能列表</b></summary>
+
 - 支持 VLESS（REALITY、XHTTP）、VMess、Trojan、Shadowsocks、Hysteria2 和 WireGuard，以及 SOCKS5 和 HTTP 代理。HTTP 代理只传输 TCP，所以通话、游戏和其他使用 UDP 的应用无法通过它工作。
 - 一键设置 Cloudflare WARP：TunRay 会在你的网络上通过 WireGuard、HTTP/2 和 HTTP/3 尝试多个地址、端口和网站名，用真实数据检查最佳方式，并加入服务器列表，无需自备服务器。它还会自动保持可用：TunRay 会记住每个网络上能通过的方式，WARP 失效时在后台寻找新的路线，包括能通过移动网络过滤的端口和地址。点“更换 IP”可换一个 IP 地址（国家/地区不变）。也可手动设置传输方式、地址、端口和 SNI（如 `chatgpt.com`）。
 - 订阅的入口服务器（其他应用称为“前置代理”）：通过另一台服务器（如 WARP）连接该订阅的服务器，适用于拒绝你所在国家地址的提供商。
@@ -143,6 +196,8 @@ macOS 应用需要 macOS 13.3 或更高版本。目前是测试版，只在 GitH
 - 自动更新：新版本在后台下载并校验签名，点一下就会重启到新版本，并自动重新连接。
 - 界面支持简体中文、English、فارسی 和 Русский。
 - 浅色和深色主题。默认跟随 Windows 设置，也可以在 **设置 › 常规** 或用 Ctrl K 选择。
+
+</details>
 
 ## 帮助与反馈
 

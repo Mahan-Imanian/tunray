@@ -13,7 +13,6 @@
 
 <p>کلاینت‌های محبوبی مثل v2rayN برای تست سرورها بیش از یک ثانیه وقت می‌گیرند و وقتی سرور را عوض می‌کنید اتصال را قطع می‌کنند. TunRay یک کلاینت سبک برای ویندوز، لینوکس، مک و اندروید است که با Rust نوشته شده. ۲۰ سرور را در حدود یک‌دهم ثانیه تست می‌کند، در حدود ۱۵&nbsp;میلی‌ثانیه سرور را عوض می‌کند، حتی وسط تست، و با VLESS، VMess، Trojan، Shadowsocks، Hysteria2، WireGuard، OpenVPN و پراکسی‌های SOCKS5 و HTTP کار می‌کند.</p>
 
-[![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
@@ -29,7 +28,10 @@
 [Русский](README.ru.md)
 
 <p align="center">
-  <img src="docs/assets/servers-fa.png" alt="صفحه سرورها در TunRay: دوازده سرور با تأخیر 47 تا 241 میلی ثانیه، متصل به Frankfurt 1 در حالت VPN." width="820">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp">
+    <img src="docs/assets/hero-light.webp" alt="TunRay روی رایانه و گوشی اندروید. رایانه دوازده سرور را با تأخیرشان نشان میدهد و در حالت VPN به Frankfurt 1 وصل است. گوشی سرورها را روی نقشه نشان میدهد." width="900">
+  </picture>
 </p>
 
 </div>
@@ -89,18 +91,6 @@ winget install MahanImanian.TunRay
 
 برنامهٔ اندروید با همان موتور کار میکند و به اندروید ۷ یا بالاتر نیاز دارد. این نسخه آزمایشی است. موقع نصب، اندروید از شما میخواهد نصب از برنامه‌ای را که فایل را با آن باز کرده‌اید مجاز کنید. [جزئیات (انگلیسی)](docs/android.md)
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-home-dark.png">
-    <img src="docs/assets/android-home-light.png" alt="صفحه خانه TunRay در اندروید با داده نمونه: نقشه با آلمان رنگی، متصل به Frankfurt با تأخیر 48 میلی ثانیه." width="300">
-  </picture>
-  &nbsp;&nbsp;
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-servers-dark.png">
-    <img src="docs/assets/android-servers-light.png" alt="صفحه سرورهای TunRay در اندروید با داده نمونه: هفت سرور به ترتیب تأخیر، از 48 میلی ثانیه به بالا." width="300">
-  </picture>
-</p>
-
 نسخهٔ لینوکس همان سه حالت، kill switch و پشتیبانی OpenVPN را دارد. این نسخه آزمایشی است و به systemd و glibc 2.35 یا بالاتر نیاز دارد، یعنی اوبونتو ۲۲٫۰۴ یا جدیدتر. [جزئیات (انگلیسی)](docs/linux.md)
 
 نسخهٔ مک برای macOS 13.3 یا بالاتر است. این نسخه آزمایشی است و تا امروز فقط روی مک‌های آزمایشی GitHub اجرا شده است. چون امضای اپل ندارد، بار اول مک جلوی آن را می‌گیرد: در **System Settings › Privacy & Security** روی **Open Anyway** بزنید. [جزئیات (انگلیسی)](docs/macos.md)
@@ -116,6 +106,64 @@ winget install MahanImanian.TunRay
 ۴. **انتخاب کنید چه چیزی از اتصال استفاده کند:** **VPN** برای همهٔ برنامه‌ها، **کل سیستم** برای پروکسی ویندوز، و **برنامه‌ها** فقط برای برنامه‌هایی که خودتان روی پورت‌های محلی تنظیم کرده‌اید.
 
 ## امکانات
+
+<p align="center">
+  <img src="docs/assets/servers-fa.png" alt="صفحه سرورها در TunRay به فارسی: دوازده سرور با تأخیر 47 تا 241 میلی ثانیه" width="820">
+</p>
+
+### ببینید اتصالتان از کجا میگذرد
+
+مسیر از رایانه تا سرور، سلامت اتصال و سایت‌هایی که برنامه‌ها باز کرده‌اند در یک صفحه است.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.webp">
+    <img src="docs/assets/overview-light.webp" alt="صفحه نمای کلی TunRay با مسیر اتصال از طریق Frankfurt 1" width="820">
+  </picture>
+</p>
+
+### انتخاب کنید چه چیزی از سرور بگذرد
+
+یک سایت یا کل یک برنامه را مستقیم، از طریق سرور یا مسدود کنید. تغییر همان لحظه اعمال میشود.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.webp">
+    <img src="docs/assets/rules-light.webp" alt="صفحه قانون‌ها در TunRay با چهار قانون" width="820">
+  </picture>
+</p>
+
+### روی گوشی اندروید
+
+همان موتور و همان Xray. نقشه نشان میدهد سرورها در کدام کشورها هستند و سریعترین هر کشور چقدر تأخیر دارد.
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-home-dark.png">
+        <img src="docs/assets/android-home-light.png" alt="سرورها روی نقشه" width="270">
+      </picture>
+    </td>
+    <td align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-servers-dark.png">
+        <img src="docs/assets/android-servers-light.png" alt="سریعترین اول، اتصال با یک لمس" width="270">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><sub>سرورها روی نقشه</sub></td>
+    <td align="center"><sub>سریعترین اول، اتصال با یک لمس</sub></td>
+  </tr>
+</table>
+</div>
+
+<p align="center"><sub>همه تصویرها با داده نمونه گرفته شده‌اند.</sub></p>
+
+<details>
+<summary><b>فهرست کامل امکانات</b></summary>
 
 - پروتکل‌های VLESS (با REALITY و XHTTP)، VMess، Trojan، Shadowsocks، Hysteria2 و WireGuard، و پراکسی‌های SOCKS5 و HTTP. پراکسی HTTP فقط TCP را جابه‌جا می‌کند، پس تماس‌ها، بازی‌ها و برنامه‌های دیگری که از UDP استفاده می‌کنند از راه آن کار نمی‌کنند.
 - Cloudflare WARP با یک دکمه: TunRay آدرس‌ها، پورت‌ها و نام سایت‌های زیادی را روی WireGuard، HTTP/2 و HTTP/3 در اینترنت شما امتحان می‌کند، بهترین‌ها را با دادهٔ واقعی می‌سنجد و به فهرست اضافه می‌کند. لازم نیست از خودتان سروری داشته باشید. خودش هم سالم نگهش می‌دارد: TunRay یادش می‌ماند در هر شبکه چه چیزی رد می‌شود و وقتی WARP از کار بیفتد، بی‌صدا راه تازه‌ای پیدا می‌کند، از جمله روی پورت‌ها و آدرس‌هایی که از فیلتر شبکه‌های موبایل می‌گذرند. دکمهٔ «IP جدید» آدرس IP را عوض می‌کند (کشور همان می‌ماند). روش اتصال، آدرس، پورت و SNI (مثل `chatgpt.com`) را دستی هم می‌توان تنظیم کرد.
@@ -157,6 +205,8 @@ winget install MahanImanian.TunRay
 - به‌روزرسانی خودکار: نسخه‌های جدید در پس‌زمینه دانلود و امضایشان بررسی می‌شود و با یک کلیک، TunRay با نسخهٔ جدید دوباره باز و دوباره وصل می‌شود.
 - رابط فارسی راست‌به‌چپ، و همچنین انگلیسی، چینی و روسی.
 - تم روشن و تیره. TunRay از تنظیم ویندوز پیروی می‌کند، مگر اینکه در **تنظیمات › عمومی** یا با Ctrl K یکی را انتخاب کنید.
+
+</details>
 
 ## کمک و گزارش مشکل
 
