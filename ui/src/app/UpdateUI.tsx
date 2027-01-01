@@ -27,7 +27,7 @@ export function UpdatePill() {
   const p = u?.phase
   if (!u || !p || (p.kind !== 'ready' && p.kind !== 'available')) return null
   const portable = p.kind === 'available'
-  const label = portable ? t('TunRay {v} is out. Download the new zip.', { v: p.info.version }) : t('Restart to update to {v}. TunRay disconnects while it installs, and apps go online directly until it reconnects.', { v: p.info.version })
+  const label = portable ? t('TunRay {v} is out. Download the new zip.', { v: p.info.version }) : t('Restart to update to {v}. TunRay disconnects for the update, and apps go online directly until it reconnects.', { v: p.info.version })
   return (
     <Tooltip>
       <TooltipTrigger
@@ -62,7 +62,7 @@ export function UpdateCard({ news }: { news?: ReactNode }) {
           sub: p.total ? t('{done} of {total} MB', { done: mb(p.done), total: mb(p.total) }) : t('Starting the download…'),
         }
       case 'ready':
-        return { icon: <ArrowUp size={16} strokeWidth={2.4} />, title: t('TunRay {v} is ready', { v: p.info.version }), sub: t('Restart to update. TunRay disconnects while it installs, and apps go online directly until it reconnects.'), tone: 'accent' }
+        return { icon: <ArrowUp size={16} strokeWidth={2.4} />, title: t('TunRay {v} is ready', { v: p.info.version }), sub: t('Restart to update. TunRay disconnects for the update, and apps go online directly until it reconnects.'), tone: 'accent' }
       case 'available':
         return { icon: <ArrowUp size={16} strokeWidth={2.4} />, title: t('TunRay {v} is out', { v: p.info.version }), sub: t('This copy runs without installing, so download the new zip and replace this folder.'), tone: 'accent' }
       case 'failed':

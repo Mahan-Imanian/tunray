@@ -939,8 +939,9 @@ the tray menu.
 
 Click either one when it suits you. TunRay closes, installs the update, opens
 again and reconnects to the server you were on. In tests on Windows that took
-from one to several minutes. Until it reconnects, the VPN and the kill switch
-are off and apps go online directly.
+from one to several minutes. From the moment TunRay closes until it reconnects,
+the VPN and the kill switch are off and apps go online directly. On Linux and
+macOS the update installs first, so that starts only at the restart.
 Windows asks for permission because TunRay installs for all users, and Linux
 asks for your password for the deb and rpm packages. If you say no, nothing
 changes and the update stays ready.

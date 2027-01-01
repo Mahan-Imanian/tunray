@@ -29,7 +29,7 @@ versions may change behaviour and settings.
 ### Changed
 
 - Xray is now 26.12.31.
-- **Restart to update** now says that TunRay disconnects while it installs, and that apps go online directly until it reconnects.
+- **Restart to update** now says that TunRay disconnects for the update, and that apps go online directly until it reconnects.
 - A new install picks VPN mode each time it opens. An update keeps the mode you used last. **Settings › Connection › Open in VPN mode** changes either. Without the TunRay service, as in the portable version, the last mode stays.
 - Testing a list with many dead servers takes far less time. TunRay first checks which servers' ports open, tests those straight away and gives the silent ones a second try meanwhile. In a test with 61 servers, 60 of them dead, the working one showed after 2.6 seconds instead of 9.9, and the whole run took 10.9 seconds instead of 47.5. **Servers at once** is 48 by default, up from 16, and a setting still at 16 moves to 48.
 - You can test several groups at the same time. A test you start while another runs begins straight away and shares the test slots with it. In a test with a group of 150 servers that never answered, 5 servers from a second group all had their result within 1 second. A delay test started during a speed test runs first, and the speed test then carries on with the servers it has left. Your own test also takes over from a background retest at full speed. Each group shows only its own progress and stops only its own test.
