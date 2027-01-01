@@ -7117,7 +7117,7 @@ impl Daemon {
         if !options.port_ok() {
             bail!("WARP doesn't answer on that port");
         }
-        let keys = self.warp_keys(options.wireguard).await?;
+        let keys = self.warp_keys(options.wireguard, true).await?;
         let p = vpn_core::warp::profile(&keys, name, &options);
         let id = p.id.clone();
         self.scout_chosen(std::slice::from_ref(&p));

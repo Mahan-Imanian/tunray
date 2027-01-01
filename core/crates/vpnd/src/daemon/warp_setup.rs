@@ -3,20 +3,45 @@
 //! The automatic WARP setup: gets keys, looks for connections that work on this network, and saves them as servers.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Result, bail};
 use tokio_util::sync::CancellationToken;
-use vpn_core::model::Profile;
+use vpn_core::model::{Profile, Protocol};
 use vpn_core::race::with_backup;
+use vpn_core::routing::Routing;
 use vpn_core::warp::{self, Keys, Options};
 use vpn_core::warp_scan::{self, Found, KeySet, Lane, Progress, Scan};
+use vpn_core::xray::config::{Credentials, LocalInbound, Tuning};
 use vpn_ipc::{ConnPhase, Event, LastResult, WarpFound, WarpLane, WarpScanView, WarpStage};
 
-use super::{Daemon, now_ms, plain_error, warp_failure};
+use super::{Daemon, Inner, now_ms, plain_error, shaping, warp_failure};
 
 /// Error codes the app explains. Any other text is shown as it is.
 const NOTHING: &str = "nothing";
 const KEYS: &str = "keys";
+
+/// Without a connection, WARP keys are asked for through this many servers, one after another.
+const KEY_SERVERS: usize = 3;
+/// How long ago their last test may be.
+const KEY_SERVER_TESTED: u64 = 24 * 3600 * 1000;
+/// How long each of them gets.
+const KEY_SERVER_TIME: Duration = Duration::from_secs(15);
+
+/// The servers to ask for WARP keys through: the quickest that passed their last test on this network. OpenVPN isn't
+/// among them, since it runs only as a VPN.
+fn key_servers(inner: &Inner) -> Vec<Profile> {
+    let now = now_ms();
+    let passed = |p: &&Profile| {
+        let r = inner.results.get(&p.id)?;
+        let Some(LastResult::Ok { ms }) = r.real else { return None };
+        let lately = r.tested_at.is_some_and(|at| now.saturating_sub(at) < KEY_SERVER_TESTED);
+        (lately && !r.via_vpn && !matches!(p.protocol, Protocol::OpenVpn { .. })).then_some(ms)
+    };
+    let mut all: Vec<(u32, &Profile)> = inner.profiles.iter().filter_map(|p| Some((passed(&p)?, p))).collect();
+    all.sort_by_key(|(ms, _)| *ms);
+    all.into_iter().take(KEY_SERVERS).map(|(_, p)| inner.ready(p)).collect()
+}
 
 fn view(repair: Option<String>, background: bool) -> WarpScanView {
     let lanes = Lane::ALL.map(|l| WarpLane { lane: l.code().into(), tries: Vec::new(), best_ms: None }).into();
@@ -121,8 +146,8 @@ impl Daemon {
     }
 
     /// New WARP keys: straight from this PC, with the TLS hello split and then behind a decoy when that fails or is
-    /// slow, then through the live connection.
-    pub(super) async fn warp_keys(&self, wireguard: bool) -> Result<Keys> {
+    /// slow, then through the live connection. Without one, `servers` allows asking through servers that work here.
+    pub(super) async fn warp_keys(&self, wireguard: bool, servers: bool) -> Result<Keys> {
         let split = async {
             let (_, bin) = self.cores.active_binary()?;
             let r = warp::register_split(&bin, wireguard).await;
@@ -144,16 +169,53 @@ impl Daemon {
             Ok(k) => return Ok(k),
             Err(e) => e,
         };
-        let Some(url) = self.inner.lock().await.session.as_ref().map(|s| s.socks_url()) else { bail!("{}", warp_failure(&direct)) };
+        let url = self.inner.lock().await.session.as_ref().map(|s| s.socks_url());
+        let Some(url) = url else {
+            let found = if servers { self.keys_through_servers(wireguard).await } else { None };
+            return found.ok_or_else(|| anyhow::anyhow!("{}", warp_failure(&direct)));
+        };
         self.push_log("info", "app", format!("Getting WARP keys directly failed, so they come through the connection: {direct:#}"));
         warp::register(&reqwest::Client::builder().proxy(reqwest::Proxy::all(&url)?).build()?, wireguard).await.map_err(|e| anyhow::anyhow!("{}", warp_failure(&e)))
+    }
+
+    /// Asks through servers that work on this network, each with a throwaway Xray. Nothing saved or connected changes.
+    pub(super) async fn keys_through_servers(&self, wireguard: bool) -> Option<Keys> {
+        let (servers, shaping) = {
+            let inner = self.inner.lock().await;
+            if inner.vpn.is_some() {
+                return None;
+            }
+            (key_servers(&inner), shaping(&inner.settings))
+        };
+        let (_, bin) = self.cores.active_binary().ok()?;
+        for p in servers {
+            let ask = async {
+                let free = vpn_core::xray::process::free_ports(2)?;
+                let local = LocalInbound::loopback(free[0], free[1], Credentials::random());
+                let tuning = Tuning { shaping: shaping.clone(), ..Default::default() };
+                let session = vpn_core::connect::start_on(&bin, &p, local, &Routing::default(), &tuning, 0).await?;
+                let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(session.socks_url())?).build()?;
+                let r = warp::register(&client, wireguard).await;
+                session.stop().await;
+                r
+            };
+            match tokio::time::timeout(KEY_SERVER_TIME, ask).await {
+                Ok(Ok(keys)) => {
+                    self.push_log("info", "app", "Cloudflare gave WARP keys through one of the servers".into());
+                    return Some(keys);
+                }
+                Ok(Err(e)) => tracing::info!("WARP keys through a server failed: {e:#}"),
+                Err(_) => tracing::info!("WARP keys through a server took too long"),
+            }
+        }
+        None
     }
 
     /// Keys for both kinds, new ones where none are given. Only a miss on both is an error.
     async fn fill_keys(&self, mut keys: KeySet) -> std::result::Result<KeySet, String> {
         let get = async |have: Option<Keys>, wireguard: bool| match have {
             Some(k) => Ok(k),
-            None => self.warp_keys(wireguard).await,
+            None => self.warp_keys(wireguard, true).await,
         };
         let (w, m) = tokio::join!(get(keys.wireguard.take(), true), get(keys.masque.take(), false));
         for e in [&w, &m].into_iter().filter_map(|r| r.as_ref().err()) {
@@ -165,7 +227,7 @@ impl Daemon {
 
     /// New keys for these kinds only. Only a miss on all of them is an error.
     async fn new_keys(&self, wireguard: bool, masque: bool) -> std::result::Result<KeySet, String> {
-        let get = async |want: bool, wireguard: bool| if want { self.warp_keys(wireguard).await.map(Some) } else { Ok(None) };
+        let get = async |want: bool, wireguard: bool| if want { self.warp_keys(wireguard, false).await.map(Some) } else { Ok(None) };
         let (w, m) = tokio::join!(get(wireguard, true), get(masque, false));
         for e in [&w, &m].into_iter().filter_map(|r| r.as_ref().err()) {
             self.push_log("warning", "app", format!("{e:#}"));
@@ -320,6 +382,34 @@ mod tests {
         let mut p = warp::profile(&k, "WARP", &Options { wireguard, http2: !wireguard, ..Default::default() });
         p.group = group.into();
         p
+    }
+
+    #[tokio::test]
+    async fn keys_are_asked_for_through_the_quickest_servers_that_work_here() {
+        let d = std::env::temp_dir().join(format!("tunray-warp-keys-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let daemon = Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
+        let mut inner = daemon.inner.lock().await;
+        let old = now_ms() - KEY_SERVER_TESTED - 1000;
+        for (name, real, tested_at, via_vpn) in [
+            ("slow", LastResult::Ok { ms: 400 }, now_ms(), false),
+            ("slowest", LastResult::Ok { ms: 900 }, now_ms(), false),
+            ("dead", LastResult::Failed { reason: "no answer".into() }, now_ms(), false),
+            ("old", LastResult::Ok { ms: 5 }, old, false),
+            ("through the vpn", LastResult::Ok { ms: 6 }, now_ms(), true),
+            ("quick", LastResult::Ok { ms: 50 }, now_ms(), false),
+            ("middle", LastResult::Ok { ms: 200 }, now_ms(), false),
+        ] {
+            let p = vpn_core::parse::parse_link(&format!("trojan://pw@192.0.2.1:{}?sni=a.example#{name}", 1000 + inner.profiles.len())).unwrap();
+            let r = inner.results.entry(p.id.clone()).or_default();
+            (r.real, r.tested_at, r.via_vpn) = (Some(real), Some(tested_at), via_vpn);
+            inner.profiles.push(p);
+        }
+        let names: Vec<String> = key_servers(&inner).into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["quick", "middle", "slow"]);
+        drop(inner);
+        drop(daemon);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

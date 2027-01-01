@@ -223,6 +223,22 @@ async fn a_network_change_right_after_connecting_keeps_the_connection() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn asking_for_warp_keys_through_a_silent_server_can_be_cancelled() {
+    let (silent, up) = server("silent", "g", 20).await;
+    let (daemon, dir) = connected("keys", &[&silent]).await;
+    daemon.disconnect().await.unwrap();
+    up.store(false, SeqCst);
+    daemon.inner.lock().await.results.get_mut(&silent.id).unwrap().tested_at = Some(super::now_ms());
+    let t = std::time::Instant::now();
+    assert!(tokio::time::timeout(Duration::from_secs(2), daemon.keys_through_servers(true)).await.is_err(), "it waits for the server until it's cancelled");
+    assert!(t.elapsed() < Duration::from_secs(4));
+    assert!(on(&daemon).await.is_none(), "it connects nothing");
+    assert_eq!(daemon.inner.lock().await.profiles.len(), 1);
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_failed_first_connect_moves_on_only_when_tunray_chose_the_server() {
     use crate::diagnose::Diagnosis;
     let (dead, dead_up) = server("dead", "g", 5).await;
