@@ -2,12 +2,15 @@
 // Copyright 2026 Mahan Imanian. See LICENSE.
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { AppWindow, ArrowDown, ArrowUp, Ban, CornerDownLeft, FolderOpen, Globe, Info, Search, SearchX, ShieldCheck, Trash2, X } from 'lucide-react'
+import { Reorder, useDragControls } from 'motion/react'
+import { AppWindow, Ban, Check, ChevronDown, CornerDownLeft, FolderOpen, Globe, GripVertical, Info, Search, SearchX, ShieldCheck, Trash2, X } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Rule, RuleAction, RunningApp } from '../types'
 import { useSettings } from './useSettings'
-import { arrows, Choice } from '../controls'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Choice, Segments } from '../controls'
+import { useReduceMotion } from '../motion'
 import { activeRules, alwaysDirect, hostOf, matches } from '../match'
 import { ACTION_LABEL, describeMatcher, modeOf, type PageCtx } from './common'
 import { PageHead, RoutePill } from './ui'
@@ -227,6 +230,67 @@ function AppPicker({ ctx, onPick, disabled }: { ctx: PageCtx; onPick: (name: str
   )
 }
 
+/** One rule of the user's own. The handle moves it, also with the arrow keys, and the action changes in place. */
+function RuleRow({ rule, onDrop, onStep, onChange, onRemove }: { rule: Rule; onDrop: () => void; onStep: (by: -1 | 1) => void; onChange: (change: Partial<Rule>) => void; onRemove: () => void }) {
+  const dark = useDark()
+  const drag = useDragControls()
+  const [lifted, setLifted] = useState(false)
+  const reduceMotion = useReduceMotion()
+  const { main, sub } = describeMatcher(rule.match)
+  const Now = ACTIONS.find((a) => a.value === rule.action) ?? ACTIONS[0]
+  return (
+    <Reorder.Item as="li" value={rule.id} className={`${rule.enabled ? '' : 'off'}${lifted ? ' lift' : ''}`} onDragStart={() => setLifted(true)} dragListener={false} dragControls={drag} onDragEnd={() => {
+        setLifted(false)
+        onDrop()
+      }} transition={reduceMotion ? { duration: 0 } : { type: 'spring', visualDuration: 0.25, bounce: 0 }}>
+      <button
+        type="button"
+        className="grip"
+        aria-label={t('Move {site}. Drag it, or use the up and down arrow keys.', { site: main })}
+        onPointerDown={(e) => drag.start(e)}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+          e.preventDefault()
+          onStep(e.key === 'ArrowUp' ? -1 : 1)
+        }}
+      >
+        <GripVertical size={16} aria-hidden />
+      </button>
+      <span className="rm">
+        <b>{main}</b>
+        <small>{sub}</small>
+      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<button type="button" className="rule-way" data-way={rule.action} aria-label={`${main}: ${Now.label}`} />}>
+          <Now.Icon size={15} aria-hidden />
+          {Now.label}
+          <ChevronDown size={14} aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className={`hy-menu who-menu${dark}`} align="end" sideOffset={6}>
+          <DropdownMenuRadioGroup value={rule.action} onValueChange={(a) => a !== rule.action && onChange({ action: a as RuleAction })}>
+            {ACTIONS.map(({ value, label, Icon, what }) => (
+              <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+                <Icon size={18} aria-hidden />
+                <span>
+                  <b>{label}</b>
+                  <small>{what()}</small>
+                </span>
+                {value === rule.action && <Check size={16} aria-hidden />}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <span className="ra">
+        <Switch checked={rule.enabled} onCheckedChange={(enabled) => onChange({ enabled })} aria-label={t('Use the rule for {site}', { site: main })} className="data-checked:bg-[var(--accent)]" />
+        <button type="button" className="icon-btn danger" aria-label={t('Delete the rule for {site}', { site: main })} onClick={onRemove}>
+          <Trash2 size={14} />
+        </button>
+      </span>
+    </Reorder.Item>
+  )
+}
+
 export default function Rules({ ctx }: { ctx: PageCtx }) {
   const { settings, save, saving } = useSettings(ctx)
   const [draft, setDraft] = useState('')
@@ -247,16 +311,23 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
     if (await setRules([...rules, { id: '', match: SYSTEM !== 'windows' && text === picked ? `process:${text}` : text, action, enabled: true }], ctx.snap?.conn.phase === 'on' ? t('Rule added and applied') : t('Rule added'))) setDraft('')
   }
 
-  // Swaps with the next rule of your own. Preset rules are hidden here and keep their place.
-  const move = (r: Rule, dir: -1 | 1) => {
-    const u = userRules.indexOf(r)
-    const other = userRules[u + dir]
-    if (!other) return
-    const i = rules.indexOf(r)
-    const j = rules.indexOf(other)
-    const next = [...rules]
-    ;[next[i], next[j]] = [next[j], next[i]]
-    void setRules(next)
+  // The order on screen while a rule is dragged. Otherwise the saved one.
+  const [dragged, setDragged] = useState<string[] | null>(null)
+  const saved = userRules.map((r) => r.id)
+  const order = dragged && dragged.length === saved.length && dragged.every((id) => saved.includes(id)) ? dragged : saved
+  const setOrder = (next: string[]) => setDragged(next)
+  /** Puts your own rules in this order. Preset rules aren't listed here and keep their places. */
+  const place = (ids: string[]) => {
+    setDragged(null)
+    if (ids.every((id, i) => id === saved[i])) return
+    const left = ids.map((id) => userRules.find((r) => r.id === id)!)
+    void setRules(rules.map((r) => (r.preset ? r : left.shift()!)))
+  }
+  const step = (i: number, by: -1 | 1) => {
+    if (!saved[i + by]) return
+    const next = [...saved]
+    ;[next[i], next[i + by]] = [next[i + by], next[i]]
+    place(next)
   }
 
   const presetOn = (id: string) => rules.some((r) => r.preset === id && r.enabled)
@@ -320,57 +391,28 @@ export default function Rules({ ctx }: { ctx: PageCtx }) {
               </button>
             </span>
           </div>
-          <div className="tiles" role="radiogroup" aria-label={t('What to do')}>
-            {ACTIONS.map(({ value, label, Icon, what }) => (
-              <button key={value} type="button" className="tile way-opt" data-v={value} role="radio" aria-checked={action === value} tabIndex={action === value ? 0 : -1} onClick={() => setAction(value)} onKeyDown={(e) => arrows(e, ACTIONS, action, setAction)}>
-                <Icon size={20} aria-hidden />
-                <span>
-                  <b>{label}</b>
-                  <small>{what()}</small>
-                </span>
-              </button>
-            ))}
+          <div className="way">
+            <Segments label={t('What to do')} value={action} onChange={setAction} items={ACTIONS} />
+            <p aria-live="polite">{ACTIONS.find((a) => a.value === action)?.what()}</p>
           </div>
         </form>
 
         <section className="card" aria-label={t('Your rules')}>
           <div className="card-h">
             <h2>{t('Your rules')}</h2>
-            <span className="card-note">{t('Checked top to bottom. Use the arrows to change the order.')}</span>
+            <span className="card-note">{t('Drag a rule by its dots to move it.')}</span>
           </div>
           {userRules.length === 0 ? (
             <div className="card-empty">
               {t('No rules yet. Add one above, or open')} <button className="btn link inline" onClick={() => ctx.go('activity')}>{t('Activity')}</button> {t('and pick a site your apps already use.')}
             </div>
           ) : (
-            <ol className="rules">
-              {userRules.map((r) => {
-                const d = describeMatcher(r.match)
-                const i = userRules.indexOf(r)
-                return (
-                  <li key={r.id} className={r.enabled ? '' : 'off'}>
-                    <span className="rn">{i + 1}</span>
-                    <span className="rm">
-                      <b>{d.main}</b>
-                      <small>{d.sub}</small>
-                    </span>
-                    <RoutePill route={r.action} />
-                    <span className="ra">
-                      <button className="icon-btn" aria-label={t('Move {site} up', { site: d.main })} disabled={i === 0 || saving} onClick={() => move(r, -1)}>
-                        <ArrowUp size={14} />
-                      </button>
-                      <button className="icon-btn" aria-label={t('Move {site} down', { site: d.main })} disabled={i === userRules.length - 1 || saving} onClick={() => move(r, 1)}>
-                        <ArrowDown size={14} />
-                      </button>
-                      <Switch checked={r.enabled} disabled={saving} onCheckedChange={(v) => void setRules(rules.map((x) => (x === r ? { ...x, enabled: v } : x)))} aria-label={t('Use the rule for {site}', { site: d.main })} className="data-checked:bg-[var(--accent)]" />
-                      <button className="icon-btn danger" aria-label={t('Delete the rule for {site}', { site: d.main })} disabled={saving} onClick={() => void setRules(rules.filter((x) => x !== r), t('Removed {name}', { name: d.main }))}>
-                        <Trash2 size={14} />
-                      </button>
-                    </span>
-                  </li>
-                )
+            <Reorder.Group as="ol" axis="y" className="rules" values={order} onReorder={setOrder}>
+              {order.map((id, i) => {
+                const r = userRules.find((x) => x.id === id)
+                return r && <RuleRow key={id} rule={r} onDrop={() => place(order)} onStep={(by) => step(i, by)} onChange={(change) => void setRules(rules.map((x) => (x.id === id ? { ...x, ...change } : x)))} onRemove={() => void setRules(rules.filter((x) => x.id !== id), t('Removed {name}', { name: describeMatcher(r.match).main }))} />
               })}
-            </ol>
+            </Reorder.Group>
           )}
         </section>
 

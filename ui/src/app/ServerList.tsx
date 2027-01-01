@@ -3,7 +3,7 @@
 
 import { memo, useImperativeHandle, useMemo, useRef, type KeyboardEvent, type MouseEvent, type Ref } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Loader2 } from 'lucide-react'
+import { Check, Loader2 } from 'lucide-react'
 import { ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Signal } from './controls'
 import { Fit } from './Fit'
@@ -17,6 +17,8 @@ type Mods = { toggle: boolean; range: boolean }
 /** What a row can ask for. The object stays the same between renders, so rows that didn't change aren't drawn again. */
 type Acts = {
   pick: (id: string, mods: Mods) => void
+  /** The box at the start of a row. It leaves the other picked rows as they are. */
+  check: (id: string, range: boolean) => void
   connect: (id: string) => void
   stop: () => void
 }
@@ -80,6 +82,10 @@ const ServerRow = memo(function ServerRow({ s, index, count, top, active, select
     >
       <span className="bgh" />
       <span className="sig" aria-hidden>
+        {/* For the mouse. From the keyboard, Space picks a row. */}
+        <span className="pick" onClick={(e) => (e.stopPropagation(), acts.check(s.id, e.shiftKey))} onDoubleClick={(e) => e.stopPropagation()}>
+          <i>{picked && <Check size={13} strokeWidth={3} />}</i>
+        </span>
         <Signal delay={s.delay} result={testing ? 'testing' : s.result} />
         <span className={`ms ${s.result}`}>{testing ? t('testing') : s.delay != null ? ms(s.delay) : s.result === 'reachable' ? t('reachable') : s.result === 'failed' ? t('failed') : s.result === 'unsupported' ? t('n/a') : t('not tested')}</span>
       </span>
@@ -163,7 +169,7 @@ type Props = Acts & {
 }
 
 /** The server list. Only the rows in view exist, and scrolling draws nothing outside it. */
-export function ServerList({ ref, rows, sel, multi, asking, bulk, liveId, target, connected, showSpeed, isTesting, isMeasuring, onKeyDown, onMenu, pick, connect, stop }: Props) {
+export function ServerList({ ref, rows, sel, multi, asking, bulk, liveId, target, connected, showSpeed, isTesting, isMeasuring, onKeyDown, onMenu, pick, check, connect, stop }: Props) {
   const box = useRef<HTMLDivElement>(null)
   // TanStack Virtual is fine without the React Compiler, which this app does not use.
   // oxlint-disable-next-line react/incompatible-library
@@ -174,11 +180,12 @@ export function ServerList({ ref, rows, sel, multi, asking, bulk, liveId, target
     pageSize: () => Math.max(1, Math.floor((box.current?.clientHeight ?? ROW_H) / ROW_H) - 1),
   }), [virtual])
 
-  const latest = useRef({ pick, connect, stop })
-  latest.current = { pick, connect, stop }
+  const latest = useRef({ pick, check, connect, stop })
+  latest.current = { pick, check, connect, stop }
   const acts = useMemo<Acts>(
     () => ({
       pick: (id, mods) => latest.current.pick(id, mods),
+      check: (id, range) => latest.current.check(id, range),
       connect: (id) => latest.current.connect(id),
       stop: () => latest.current.stop(),
     }),
@@ -212,7 +219,7 @@ export function ServerList({ ref, rows, sel, multi, asking, bulk, liveId, target
       render={
         <div
           ref={box}
-          className={`list${bulk ? ' has-bulk' : ''}`}
+          className={`list${bulk ? ' has-bulk picking' : ''}`}
           role="listbox"
           aria-label={t('Server list')}
           aria-multiselectable

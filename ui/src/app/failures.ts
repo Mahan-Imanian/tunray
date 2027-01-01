@@ -23,6 +23,7 @@ const TITLES = {
   tests_blocked: () => "Failed tests weren't saved",
   moved_faster: () => 'Moved to {name}',
   trying_next: () => 'Connecting to {name}',
+  on_dns: () => 'Connected to {name}',
   other_vpn_off: () => 'TunRay turned off {name}',
   other_vpn_back: () => '{name} turned itself back on',
 } as const
@@ -79,6 +80,7 @@ const CAUSES: Record<Cause, { why: (vpn?: string) => string; next?: (vpn?: strin
   proxy_old_service: { why: () => t('SOCKS and HTTP servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or Whole PC with this server.') },
   masque_old_service: { why: () => t('WARP servers and entry servers in VPN mode need a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or use App ports or Whole PC with this server.') },
   no_ipv6: { why: () => t("The server's address is IPv6, and this internet connection has none."), next: () => t('Pick IPv4 in WARP settings if it is a WARP server, or use another server.') },
+  warp_no_server: { why: () => t('WARP is set to come out in a country where you have no server.'), next: () => t('Pick another country in Settings, under Connection, or add a server there.'), settings: 'connection' },
   fragment_old_service: { why: () => t('Splitting the TLS hello in VPN mode needs a newer TunRay service.'), next: () => t('Reinstall TunRay to update it, or turn the split off in Settings, under Censorship.'), settings: 'censorship' },
   finalmask_old_service: { why: () => t("This server's TLS split, F&F, decoy or cipher suites need a newer TunRay service in VPN mode."), next: () => t('Reinstall TunRay to update it.') },
   insecure_link: { why: () => t('This link turns certificate checks off (insecure=1), which Xray no longer allows.'), next: () => t("If the server uses its own certificate, pick Trust certificate in the server's menu. Otherwise ask your provider for a link with pcs.") },
@@ -141,6 +143,7 @@ export function explainFailure(e: Notice): Failure {
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }
   if (e.kind === 'moved_faster') return { title, lead: t('A background retest found it answers in {ms} ms, much faster than {name}.', { ms: e.amount ?? 0, name: e.kept ?? '' }) }
   if (e.kind === 'trying_next') return { title, lead: t("{name} didn't answer, so TunRay tested your other servers.", { name: e.kept ?? '' }) }
+  if (e.kind === 'on_dns') return { title, lead: t('Only DNS gets through, so this connection is slow. TunRay goes back as soon as another server answers.') }
   if (e.kind === 'rules_unmet') return { title, lead: t('No other server that fits them answered, so TunRay stays on it.'), action: openSettings ? { label: t('Switching rules'), run: () => openSettings?.('switching') } : undefined }
   if (e.kind === 'server_down' && e.amount && e.diagnosis === 'server')
     return {

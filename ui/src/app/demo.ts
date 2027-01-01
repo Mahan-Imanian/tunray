@@ -43,6 +43,7 @@ const PRESETS = [
 const normalize = (m: string) => {
   if (m.startsWith('process:')) return m
   if (/\.exe"?$/i.test(m.trim())) return `process:${m.trim().replace(/^"|"$/g, '')}`
+  if (/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(m.trim())) return m.trim()
   const t = m.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#]/)[0].replace(/^\*\./, '')
   if (/^(domain|full|keyword):/.test(m)) return m
   if (/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(t)) return t.includes('/') ? t : `${t}/32`
@@ -191,15 +192,21 @@ export function createDemoBackend(): Backend {
     }
     return servers
   }
+  /** Groups made by hand, and the ones whose test was stopped. */
+  const made = new Set<string>()
+  const stopped = new Set<string>()
+  /** Each server still to be tested, by group. */
+  const lined = new Map<string, { done: number; total: number }>()
   const snap = (): Snapshot => ({
     home_country: homeCountry(),
     servers: structuredClone(judged()),
     conn: { ...conn },
-    testing: testing && { ...testing },
-    core: { version: '26.11.9', verified: true, error: null },
+    testing: testing && { ...testing, groups: [...lined].map(([group, g]) => ({ group, kind: testing!.kind, ...g })) },
+    core: { version: '26.12.31', verified: true, error: null },
     health: [...health],
     routing_mode: settings.routing.mode,
     rule_count: activeRules(settings.routing.rules),
+    groups: [...made],
     conflicts: CONFLICT ? [{ kind: 'vpn_adapter', name: 'Proton VPN', detail: '', blocks_tun: false }] : [],
     warp_scan: warpScan,
     subs: subs.map((x) => ({ ...x, count: servers.filter((v) => v.group === x.name).length })),
@@ -315,6 +322,12 @@ export function createDemoBackend(): Backend {
     const t = testing ?? { kind: r.kind, done: 0, total: 0, started_at: Date.now(), ...(background ? { background: true } : {}) }
     if (!testing) [cancel, running, ok] = [false, 0, 0]
     t.total += list.length
+    for (const s of list) {
+      stopped.delete(s.group)
+      const g = lined.get(s.group) ?? { done: 0, total: 0 }
+      g.total++
+      lined.set(s.group, g)
+    }
     running++
     testing = t
     pushState()
@@ -323,6 +336,13 @@ export function createDemoBackend(): Backend {
         list.map(async (s, i) => {
           await sleep(200 + i * 110 + Math.random() * 300)
           if (cancel) return
+          const g = lined.get(s.group)
+          if (stopped.has(s.group)) {
+            t.total--
+            lined.delete(s.group)
+            return
+          }
+          if (g && ++g.done === g.total) lined.delete(s.group)
           const res = outcome(s)
           const kept: LastResult = r.kind === 'ping' && res.result === 'ok' ? { result: 'ok', ms: Math.round(res.ms * 0.6) } : res
           if (r.kind === 'real') s.real = kept
@@ -334,6 +354,7 @@ export function createDemoBackend(): Backend {
         }),
       )
       if (--running) return
+      lined.clear()
       testing = null
       emit({ type: 'test_finished', kind: r.kind, ok, total: t.total, cancelled: cancel, ...(background ? { background: true } : {}) })
       pushState()
@@ -419,6 +440,7 @@ export function createDemoBackend(): Backend {
     if (r.source.from === 'url' && r.source.url.includes('hwid') && !r.source.device_id) throw new Error(NEEDS_DEVICE_ID)
     if (r.source.from === 'url') throw new Error('Subscriptions are fetched by the engine in the desktop app')
     if (r.source.from === 'file') throw new Error('Config files are read by the engine in the desktop app')
+    if (r.group) made.add(r.group)
     let added = 0
     const skipped: string[] = []
     const text = r.source.text.trim()
@@ -443,7 +465,7 @@ export function createDemoBackend(): Backend {
           }
           const name = (obs.length > 1 && c.remarks ? `${c.remarks} ${o.tag ?? ''}` : c.remarks || o.tag || `${proto} server`).trim()
           const security = o.streamSettings?.security === 'reality' ? 'REALITY' : o.streamSettings?.security === 'tls' ? 'TLS' : 'none'
-          servers.push({ id: nextId(), name, group: 'From Xray', protocol: proto, transport: proto === 'Hysteria2' || proto === 'WireGuard' ? 'UDP' : 'TCP', security, port: 443, ping: null, real: null, tested_at: null })
+          servers.push({ id: nextId(), name, group: r.group ?? 'From Xray', protocol: proto, transport: proto === 'Hysteria2' || proto === 'WireGuard' ? 'UDP' : 'TCP', security, port: 443, ping: null, real: null, tested_at: null })
           added++
         }
       }
@@ -457,7 +479,7 @@ export function createDemoBackend(): Backend {
         continue
       }
       const proto = PROTO[m[1].toLowerCase()]
-      servers.push({ id: nextId(), name: decodeURIComponent(m[2] || `${proto} server`), group: 'Added by hand', protocol: proto, transport: 'TCP', security: proto === 'SOCKS' ? 'none' : 'TLS', port: proto === 'SOCKS' ? 1080 : 443, ping: null, real: null, tested_at: null })
+      servers.push({ id: nextId(), name: decodeURIComponent(m[2] || `${proto} server`), group: r.group ?? 'Imported', protocol: proto, transport: 'TCP', security: proto === 'SOCKS' ? 'none' : 'TLS', port: proto === 'SOCKS' ? 1080 : 443, ping: null, real: null, tested_at: null })
       added++
     }
     pushState()
@@ -559,8 +581,31 @@ export function createDemoBackend(): Backend {
       case 'test':
         return test(req)
       case 'cancel_test':
-        cancel = true
+        if (req.group) stopped.add(req.group)
+        else cancel = true
+        pushState()
         return null
+      case 'create_group':
+        if (servers.some((s) => s.group.toLowerCase() === req.name.toLowerCase()) || made.has(req.name)) throw new Error('There is already a group with that name')
+        made.add(req.name)
+        pushState()
+        return { name: req.name }
+      case 'rename_group':
+        servers.forEach((s) => s.group === req.name && (s.group = req.to))
+        made.delete(req.name)
+        made.add(req.to)
+        pushState()
+        return null
+      case 'remove_group':
+        made.delete(req.name)
+        for (let k = servers.length - 1; k >= 0; k--) if (servers[k].group === req.name) servers.splice(k, 1)
+        pushState()
+        return null
+      case 'move_servers':
+        servers.forEach((s) => req.ids.includes(s.id) && (s.group = req.group))
+        made.add(req.group)
+        pushState()
+        return { name: req.group }
       case 'speed_test_current': {
         const s = servers.find((x) => x.id === conn.live_id)
         if (conn.phase !== 'on' || !s) throw new Error("Connect first to test this connection's speed")

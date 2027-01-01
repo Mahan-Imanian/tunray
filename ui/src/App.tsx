@@ -117,7 +117,7 @@ export default function App() {
                   </span>
                   <span className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-semibold">TunRay</span>
-                    <span className="truncate text-xs text-muted-foreground">Xray-core 26.11.9</span>
+                    <span className="truncate text-xs text-muted-foreground">Xray-core 26.12.31</span>
                   </span>
                 </SidebarMenuButton>
               </SidebarMenuItem>

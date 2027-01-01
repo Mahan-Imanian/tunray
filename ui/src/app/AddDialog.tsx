@@ -11,6 +11,8 @@ import type { DetectedApp, ImportSource, Request, ServerView } from './types'
 import { useDark } from './theme'
 import { ariaKeys } from './system'
 import { WarpAdd } from './WarpDialog'
+import { Picker } from './Picker'
+import { IMPORTED } from './groups'
 
 export type Source = 'paste' | 'file' | 'qr' | 'apps' | 'phone' | 'warp'
 
@@ -25,6 +27,10 @@ const SOURCES = (): [Source, typeof QrCode, string, string][] => [
   ['phone', Smartphone, t('Your phone'), t('v2rayNG, Hiddify or NekoBox')],
 ]
 
+const AUTO = ''
+// No group can have this name: names are trimmed.
+const NEW = ' new'
+
 export function AddDialog({
   open,
   onOpenChange,
@@ -36,11 +42,14 @@ export function AddDialog({
   hasSubs,
   onConnect,
   initialSource,
+  groups,
+  into,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
-  onImport: (s: ImportSource) => Promise<boolean>
-  onFiles: (files: Blob[]) => Promise<boolean>
+  /** `group`: null puts servers where they go on their own. */
+  onImport: (s: ImportSource, group: string | null) => Promise<boolean>
+  onFiles: (files: Blob[], group: string | null) => Promise<boolean>
   demo: boolean
   call: <T>(req: Request, opts?: { quiet?: boolean }) => Promise<T>
   servers: Pick<ServerView, 'id' | 'name'>[]
@@ -48,13 +57,22 @@ export function AddDialog({
   onConnect: (id: string) => void
   /** The tab to open on, when the dialog was opened for one way of adding. */
   initialSource?: Source
+  /** Groups servers can go to, and the one picked to begin with. */
+  groups: string[]
+  into: string | null
 }) {
   const dark = useDark()
   const [source, setSource] = useState<Source>('paste')
   const noServers = !servers.length
+  const [target, setTarget] = useState(AUTO)
+  const [fresh, setFresh] = useState('')
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
+    if (open) {
+      setTarget(into ?? AUTO)
+      setFresh('')
+    }
     if (open) setSource((now) => initialSource ?? (now === 'paste' && noServers ? 'warp' : now))
   }
   // The button that opened it, which has the focus again once it's closed.
@@ -80,6 +98,9 @@ export function AddDialog({
       .catch(() => setApps([]))
   }, [open, call])
 
+  const group = target === NEW ? fresh.trim() || null : target === AUTO ? null : target
+  const unnamed = target === NEW && !fresh.trim()
+
   const finish = (ok: boolean) => {
     setBusy(false)
     if (ok) {
@@ -92,14 +113,15 @@ export function AddDialog({
   }
   const fromFiles = async (files: Blob[]) => {
     if (!files.length || busy) return
+    if (unnamed && source !== 'phone') return void toast(t('Name the new group first'))
     setBusy(true)
-    finish(await onFiles(files))
+    finish(await onFiles(files, group))
   }
   const fromImage = (img: Blob | null | undefined) => fromFiles(img ? [img] : [])
   const submit = async (s: ImportSource) => {
     if (busy) return
     setBusy(true)
-    finish(await onImport(s))
+    finish(await onImport(s, group))
   }
 
   const seen = describe(text)
@@ -132,7 +154,7 @@ export function AddDialog({
 
   const openImage = (
     <>
-      <button className="btn ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+      <button className="btn ghost" disabled={busy || (unnamed && source !== 'phone')} onClick={() => fileRef.current?.click()}>
         <ImageUp size={15} aria-hidden />
         {t('Open image')}
       </button>
@@ -235,6 +257,29 @@ export function AddDialog({
           </div>
 
           <div className="add-panel" role="tabpanel" id={`add-panel-${source}`} aria-labelledby={`add-tab-${source}`}>
+            {source !== 'warp' && source !== 'phone' && (
+              <div className="add-into">
+                {source === 'paste' && src?.from === 'url' ? (
+                  <span className="add-into-sub">{t('A subscription gets a group of its own.')}</span>
+                ) : (
+                  <>
+                    <span id="add-into">{t('Add to')}</span>
+                    <Picker
+                      aria-labelledby="add-into"
+                      value={target}
+                      onChange={setTarget}
+                      disabled={busy}
+                      items={[
+                        { value: AUTO, label: source === 'apps' ? t('The groups they have there') : IMPORTED },
+                        ...groups.filter((g) => g !== IMPORTED).map((g) => ({ value: g, label: g })),
+                        { value: NEW, label: t('New group…') },
+                      ]}
+                    />
+                    {target === NEW && <input autoFocus value={fresh} maxLength={80} dir="auto" spellCheck={false} placeholder={t('Group name')} aria-label={t('Group name')} onChange={(e) => setFresh(e.target.value)} onPaste={(e) => e.stopPropagation()} />}
+                  </>
+                )}
+              </div>
+            )}
             {source === 'paste' && (
               <>
                 <div className={`add-editor${text ? ' filled' : ''}`}>
@@ -247,7 +292,7 @@ export function AddDialog({
                       setClipHint('')
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && src) void submit(src)
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && src && (!unnamed || src.from === 'url')) void submit(src)
                     }}
                     aria-label={t('Links or subscription address')}
                     aria-describedby="add-seen"
@@ -289,7 +334,7 @@ export function AddDialog({
                       {t('Clear')}
                     </button>
                   )}
-                  <button className="btn primary" disabled={!src || busy} onClick={() => src && void submit(src)} aria-keyshortcuts={ariaKeys('Control+Enter')}>
+                  <button className="btn primary" disabled={!src || busy || (unnamed && src.from !== 'url')} onClick={() => src && void submit(src)} aria-keyshortcuts={ariaKeys('Control+Enter')}>
                     {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}
                     {addLabel}
                   </button>
@@ -303,7 +348,7 @@ export function AddDialog({
                 <b>{busy ? t('Reading the file…') : dragging ? (dragMany ? t('Release to add them') : t('Release to add it')) : t('Drop one or more .ovpn or .json files here')}</b>
                 <span className="add-file-note">{t('OpenVPN servers run in VPN mode only. Options that run programs or write files are removed for safety, and TunRay lists them.')}</span>
                 <span className="add-file-note">{t('If an .ovpn file names separate certificate or key files, pick or drop them together with it.')}</span>
-                <button className="btn ghost" disabled={busy} onClick={() => configRef.current?.click()}>
+                <button className="btn ghost" disabled={busy || unnamed} onClick={() => configRef.current?.click()}>
                   <FileUp size={15} aria-hidden />
                   {t('Open files')}
                 </button>
@@ -353,7 +398,7 @@ export function AddDialog({
                           <b>{a.name}</b>
                           <small title={a.path}>{t('{n} servers', { n: a.profiles })} · {a.path}</small>
                         </span>
-                        <button className="btn primary" disabled={busy} onClick={() => void submit({ from: 'app', app: a.app, path: a.path })}>
+                        <button className="btn primary" disabled={busy || unnamed} onClick={() => void submit({ from: 'app', app: a.app, path: a.path })}>
                           {t('Import {n}', { n: a.profiles })}
                         </button>
                       </li>
