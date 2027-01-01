@@ -38,12 +38,15 @@ function pins(system, arch) {
   return { 'xray.exe': xray(system, arch), 'wintun.dll': find(xraySource, wintun, 'Wintun'), ...files }
 }
 
+/** Every file under `folder`. Links aren't followed: a disk image has one to /Applications. */
+const filesIn = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? filesIn(join(folder, f.name)) : f.isFile() ? [join(folder, f.name)] : []))
+
 const [system, arch, ...folders] = process.argv.slice(2)
 if (!folders.length) throw new Error('Name a system, a processor and at least one folder')
 const wanted = pins(system, arch)
 let wrong = 0
 for (const folder of folders) {
-  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))
+  const files = filesIn(folder)
   for (const [name, hash] of Object.entries(wanted)) {
     const got = files.filter((f) => basename(f) === name).map((f) => createHash('sha256').update(readFileSync(f)).digest('hex'))
     if (got.length && got.every((h) => h === hash)) {
