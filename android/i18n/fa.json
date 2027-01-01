@@ -125,6 +125,7 @@
   "Its {n} servers go too.": "{n} سرور آن هم حذف میشود.",
   "Updated {when}": "به روزرسانی: {when}",
   "Test this group": "تست این گروه",
+  "Test {name}": "تست {name}",
   "Turns off the animations in the app. Android's own setting is not used.": "پویانمایی‌های برنامه را خاموش میکند. از تنظیم خود اندروید استفاده نمیشود.",
   "Connect when the device starts": "اتصال هنگام روشن شدن دستگاه",
   "Uses the server or group you picked last": "با آخرین سرور یا گروهی که انتخاب کرده اید",

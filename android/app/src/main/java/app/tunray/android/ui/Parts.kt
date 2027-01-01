@@ -499,19 +499,20 @@ fun delayColor(o: Outcome?): Color = when {
     else -> LocalInk.current.slow
 }
 
+fun delayText(o: Outcome?) = when {
+    o == null -> t("Not tested")
+    o.ok -> iso(ms(o.ms ?: 0))
+    o.result == "unsupported" -> t("Can't test")
+    else -> t("No answer")
+}
+
 /** A test result as bars and a number, so it doesn't rest on colour alone. */
 @Composable
 fun Delay(o: Outcome?, modifier: Modifier = Modifier, bars: Boolean = true, style: TextStyle = MaterialTheme.typography.titleSmall, beat: State<Float>? = null) {
     if (beat != null) return Bars(null, modifier.semantics { contentDescription = t("Testing…") }, beat = beat, width = 28.dp)
-    val text = when {
-        o == null -> t("Not tested")
-        o.ok -> iso(ms(o.ms ?: 0))
-        o.result == "unsupported" -> t("Can't test")
-        else -> t("No answer")
-    }
     Row(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (bars && o?.ok == true) Bars(o.ms)
-        Text(text, color = delayColor(o), style = if (o?.ok == true) style.tabular else MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(delayText(o), color = delayColor(o), style = if (o?.ok == true) style.tabular else MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
 

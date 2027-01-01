@@ -45,7 +45,7 @@ the APK with. When TunRay updates itself it always gets the universal APK.
   country, TunRay looks the server's IPv4 address up in a table inside the app, and
   a test reads the country through the server.
 - The map also shows the state of the connection:
-  - Testing: a line goes out to every country with servers. It turns solid when a
+  - Testing before a connection: a line goes out to every country with servers. It turns solid when a
     server there answers, and the fastest one so far is filled. Below the map
     signal bars reach up until the test is over, next to the fastest server so
     far.
@@ -74,7 +74,8 @@ the APK with. When TunRay updates itself it always gets the universal APK.
   and the download and upload speed of the last seconds. Tap a speed for the
   checks of this connection, the data it used and the sites used most. When a
   connection took less than three seconds, TunRay says how long.
-- **Test all**, **Speed test**, **Update** and **Apps** are one tap each. While
+- **Test all**, **Speed test**, **Update** and **Apps** are one tap each. **Test
+  all** opens **Servers**, the only page that shows how far your test is. While
   you use a WARP server, **New IP** takes the place of **Update**.
 - **Quick switch** has your fastest servers, with **Fastest** first unless
   **Connect** already goes there. Each one is the flag of its country with the
@@ -138,6 +139,10 @@ transport, address and port you choose, without looking.
   Nothing moves while your finger is on the list.
 - The bar at the top of **Servers** shows the server in use and connects or
   disconnects.
+- Tap a server's ping, or **Test** on one that has none yet, to test only that
+  server. The result shows in its row, which moves to its new place a moment
+  later. You can tap several in a row. The signal icon next to a group's name tests
+  that group.
 - **Test all** tests the delay of every server, and **Speed** the download
   speed of the ones that answered. Before it tests the speed of several servers
   it says how much data that can use.

@@ -319,11 +319,33 @@ class LogicTest {
 
     @Test fun `servers under test are known only when the count fits`() {
         val list = (1..5).map { Server("$it", "$it", if (it < 4) "A" else "B", testedAt = if (it == 1) 2_000L else 1L, real = Outcome("ok", 5)) }
-        fun wait(done: Int, total: Int, asked: Set<String> = emptySet()) = underTest(Snapshot(list, testing = Testing("real", done, total)), 1_000, asked)
+        fun wait(done: Int, total: Int, asked: Map<String, Long> = emptyMap()) = underTest(Snapshot(list, testing = Testing("real", done, total)), 1_000, asked)
         assertEquals(setOf("2", "3"), wait(1, 3))
         assertEquals(4, wait(1, 5).size)
         assertEquals(emptySet<String>(), wait(1, 4))
-        assertEquals("or when it is what the app asked for", setOf("2", "4", "5"), wait(1, 4, setOf("1", "2", "4", "5")))
+        assertEquals("or when it is what the app asked for", setOf("2", "4", "5"), wait(1, 4, listOf("1", "2", "4", "5").associateWith { 1_500L }))
+        assertEquals("a server tested twice in one run counts twice", setOf("4"), wait(2, 3, mapOf("1" to 1_500L, "4" to 1_500L)))
+    }
+
+    @Test fun `servers asked for one after another are all under test`() {
+        val e = app.tunray.android.engine.Engine
+        e.asked = emptyMap()
+        e.state.value = Snapshot()
+        e.ask(listOf("a"))
+        e.ask(listOf("b"))
+        assertEquals("before the first shows as running", setOf("a", "b"), e.asked["real"]?.keys)
+        e.asked = mapOf("real" to mapOf("a" to 5L))
+        e.ask(listOf("b"))
+        assertEquals("an old test is over", setOf("b"), e.asked["real"]?.keys)
+        e.asked = mapOf("real" to mapOf("a" to 5L))
+        e.state.value = Snapshot(testing = Testing("real", 0, 1))
+        e.ask(listOf("b"))
+        assertEquals("one that runs is joined", setOf("a", "b"), e.asked["real"]?.keys)
+        e.ask(listOf("c"), "speed")
+        assertEquals(setOf("c"), e.asked["speed"]?.keys)
+        assertEquals(setOf("a", "b"), e.asked["real"]?.keys)
+        e.state.value = Snapshot()
+        e.asked = emptyMap()
     }
 
     @Test fun `results rise to their place while a test runs`() {
@@ -349,7 +371,15 @@ class LogicTest {
         fun at(id: String, land: String, ms: Int) = Server(id, id, country = land, real = Outcome("ok", ms))
         val many = (1..9).map { at("de$it", "DE", 50 + it) } + at("nl", "NL", 300) + at("fi", "FI", 400)
         val shown = quickOf(many, setOf("de1")).map { it.id }
-        assertEquals(listOf("de2", "nl", "fi"), shown)
+        assertEquals(listOf("de2", "nl", "fi", "de3", "de4"), shown)
+    }
+
+    @Test
+    fun `Quick switch isn't empty when no country is known or the others failed`() {
+        val plain = listOf(Server("a", "Server 1", real = Outcome("ok", 60)), Server("b", "Server 2", real = Outcome("ok", 90)), Server("c", "Server 3"), Server("d", "Server 4", real = Outcome("failed")))
+        assertEquals(listOf("b", "c", "d"), quickOf(plain, setOf("a")).map { it.id })
+        val lands = ('A'..'J').map { Server("$it", "x", country = "D$it", real = Outcome("ok", 50)) } + plain
+        assertEquals("enough countries leave no room for others", 8, quickOf(lands, emptySet()).size)
     }
 
     @Test fun `a WARP search times its steps and learns from them`() {

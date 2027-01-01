@@ -104,11 +104,15 @@ val Server.land: String? get() = country ?: countryOf(name) ?: near
 /** Servers TunRay may pick by itself. When the switching rules leave none, all of them, since the user asked to connect. */
 fun List<Server>.open() = filter { !it.byHand }.ifEmpty { this }
 
-/** What Quick switch offers: the fastest server of each country. It shows flags alone, so a second one would look the same and one without a country would say nothing. */
+/** What Quick switch offers: the fastest server of each country, since it shows flags alone. When those don't fill the row, the next fastest of the others do, with the ones that failed last. */
 fun quickOf(servers: List<Server>, without: Set<String>): List<Server> {
-    val open = servers.usable().filter { it.id !in without && it.land != null && it.real?.failed != true }.byDelay()
-    return open.distinctBy { it.land }.take(8)
+    val open = servers.usable().filter { it.id !in without }.byDelay()
+    val lands = open.filter { it.land != null && it.real?.failed != true }.distinctBy { it.land }.take(8)
+    return lands + (open - lands.toSet()).take((QUICK_ROW - lands.size).coerceAtLeast(0))
 }
+
+/** As many as a phone shows beside Fastest. */
+private const val QUICK_ROW = 5
 
 /** Servers this phone can use. OpenVPN needs the Windows service. */
 fun List<Server>.usable() = filter { !it.vpnOnly }
@@ -267,9 +271,11 @@ fun speedRaceOf(s: Snapshot, since: Long): Race? = asked(s, "speed")?.let { test
 }
 
 /** The servers of the test that runs which have no result yet. */
-fun underTest(s: Snapshot, since: Long, asked: Set<String>): Set<String> {
+fun underTest(s: Snapshot, since: Long, asked: Map<String, Long>): Set<String> {
     val test = s.testing?.takeIf { !it.background } ?: return emptySet()
-    return waitingIn(s, test.total, s.servers.filter { ((if (test.kind == "speed") it.speedAt else it.testedAt) ?: 0) >= since }, asked).mapTo(HashSet()) { it.id }
+    fun at(it: Server) = (if (test.kind == "speed") it.speedAt else it.testedAt) ?: 0
+    val left = s.servers.filter { server -> asked[server.id]?.let { at(server) < it } == true }
+    return left.ifEmpty { waitingIn(s, test.total, s.servers.filter { at(it) >= since }) }.mapTo(HashSet()) { it.id }
 }
 
 /** The order of the list while a test runs: results rise to their place, then the servers still [waiting], then the rest. The one in use stays on top. */
@@ -284,9 +290,9 @@ fun List<Server>.ranked(by: Order, waiting: Set<String>, live: String?): List<Se
     return if (top == null) out else listOf(top) + (out - top)
 }
 
-/** The engine only counts a test, so its servers are known when the count fits what the app [asked] for, the whole list or one group. */
-private fun waitingIn(s: Snapshot, total: Int, fresh: List<Server>, asked: Set<String>): List<Server> {
-    val all = if (s.servers.size == total) s.servers else if (asked.size == total && fresh.all { it.id in asked }) s.servers.filter { it.id in asked } else s.servers.groupBy { it.group }.values.singleOrNull { it.size == total } ?: return emptyList()
+/** The engine only counts a test, so the servers of one the app didn't ask for are known when the count fits the whole list or one group. */
+private fun waitingIn(s: Snapshot, total: Int, fresh: List<Server>): List<Server> {
+    val all = if (s.servers.size == total) s.servers else s.servers.groupBy { it.group }.values.singleOrNull { it.size == total } ?: return emptyList()
     val seen = fresh.mapTo(HashSet()) { it.id }
     return all.filter { it.id !in seen }.takeIf { it.size + fresh.size == total }.orEmpty()
 }

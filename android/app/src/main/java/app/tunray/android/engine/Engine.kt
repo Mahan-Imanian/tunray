@@ -111,8 +111,16 @@ object Engine {
         if (saved is JsonObject && "routing" in saved) settings.value = saved else loadSettings()
     }
 
-    /** The servers the app last asked to test, since the engine only says how many there are. */
-    @Volatile var asked: Set<String> = emptySet()
+    /** The servers the app asked to test and when, by the kind of test, since the engine only says how many there are. */
+    @Volatile var asked: Map<String, Map<String, Long>> = emptyMap()
+
+    /** A test asked for while one of its [kind] runs joins it, and the first one takes a moment to show as running. */
+    fun ask(ids: Collection<String>, kind: String = "real") {
+        val now = System.currentTimeMillis()
+        val before = asked[kind].orEmpty()
+        val joins = state.value.testing.let { it != null && !it.background && it.kind == kind } || before.values.any { now - it < 1_000 }
+        asked = asked + (kind to (if (joins) before else emptyMap()) + ids.associateWith { now })
+    }
 
     /** Asks the engine for something. Before it's up this waits, since it would never hear the question. */
     suspend fun request(type: String, fields: JsonObjectBuilder.() -> Unit = {}): JsonElement {

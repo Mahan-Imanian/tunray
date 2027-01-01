@@ -288,7 +288,7 @@ open class TunRayVpnService : VpnService() {
         val theirs = joined?.background == false
         var over = false
         suspend fun ask(wanted: List<String>) {
-            if (!theirs) Engine.asked = wanted.toSet()
+            if (!theirs) Engine.ask(wanted)
             Engine.request("test") {
                 putJsonArray("ids") { wanted.forEach { add(it) } }
                 put("kind", "real")

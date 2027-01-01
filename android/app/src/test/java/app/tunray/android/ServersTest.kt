@@ -242,6 +242,34 @@ class ServersTest {
         assertEquals(1, ended)
     }
 
+    @Test fun `a tap on a ping tests that server where it stands`() {
+        Engine.asked = emptyMap()
+        var s by mutableStateOf(Snapshot(listOf(server("one", 100), server("two", 200), server("three", null))))
+        compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
+        fun top(name: String) = compose.onNodeWithText(name).getUnclippedBoundsInRoot().top
+        val before = top("one")
+        compose.onNodeWithContentDescription("Test one").performClick()
+        assertEquals(setOf("one"), Engine.asked["real"]?.keys)
+        assertEquals("it doesn't connect", null, Prefs.pick.value.server)
+        s = s.copy(testing = Testing("real", 0, 1))
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Testing 0 of 1").assertDoesNotExist()
+        s = s.copy(servers = s.servers.map { if (it.id == "one") it.copy(real = Outcome("ok", 900), testedAt = System.currentTimeMillis() + 1000) else it }, testing = null)
+        compose.mainClock.advanceTimeBy(1000)
+        assertEquals("it stays until it has been read", before, top("one"))
+        compose.mainClock.advanceTimeBy(5000)
+        assertTrue("then it takes its place", top("one") > top("two"))
+    }
+
+    @Test fun `a group is tested from its header`() {
+        Engine.asked = emptyMap()
+        val s = Snapshot(listOf(server("one", 100), server("two", null), server("three", 30, "B")))
+        compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
+        compose.onNodeWithContentDescription("Test A").performClick()
+        assertEquals(setOf("one", "two"), Engine.asked["real"]?.keys)
+    }
+
     @Test fun `the fastest is looked for in every group once a server is picked`() {
         Engine.settings.value = kotlinx.serialization.json.JsonObject(emptyMap())
         Prefs.set(Pick("a", "one"))

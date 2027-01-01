@@ -22,6 +22,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -124,6 +125,7 @@ import app.tunray.android.underTest
 import app.tunray.android.unit
 import app.tunray.android.vpn.Tunnel
 import app.tunray.android.way
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -164,8 +166,15 @@ fun ServersContent(model: AppModel, s: Snapshot, status: Status, pick: Pick, wid
 @Composable
 private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick, live: String?, modifier: Modifier, shown: String?, onShow: ((String) -> Unit)?) {
     val since = remember(s.testing == null) { System.currentTimeMillis() - 300 }
-    val race = rememberRace(remember(s, since) { raceOf(s, since) ?: speedRaceOf(s, since) })
-    val waiting = remember(s, since) { underTest(s, since, Engine.asked) }
+    // Servers tested by a tap on their own ping. They show it in their rows, which stay where they are until it has been read.
+    var tapped by remember { mutableStateOf(setOf<String>()) }
+    val race = rememberRace(remember(s, since, tapped) { if (tapped.isEmpty()) raceOf(s, since) ?: speedRaceOf(s, since) else null })
+    val waiting = remember(s, since) { underTest(s, since, Engine.asked[s.testing?.kind].orEmpty()) }
+    LaunchedEffect(tapped, s.testing == null) {
+        if (tapped.isEmpty() || s.testing != null) return@LaunchedEffect
+        delay(REST)
+        tapped = emptySet()
+    }
     val beat = rememberBeat(waiting.isNotEmpty())
     var held by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -183,9 +192,9 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
     // Servers and groups that went away can't stay picked.
     LaunchedEffect(groups) { if (only != null && groups.none { it.name == only }) only = null }
     LaunchedEffect(s.servers) { if (picked.isNotEmpty()) picked = picked.filter { id -> s.servers.any { it.id == id } }.toSet() }
-    val places = places(s, order, waiting, if (status == Status.On) live else null, held)
-    val found = remember(groups, places, query, show, only) {
-        groups.filter { only == null || it.name == only }.map { g -> g to g.servers.filter { it.matches(query) && it.shows(show) }.sortedBy { places[it.id] ?: Int.MAX_VALUE } }
+    val places = places(s, order, waiting, if (status == Status.On) live else null, held || tapped.isNotEmpty())
+    val found = remember(groups, places, query, show, only, tapped) {
+        groups.filter { only == null || it.name == only }.map { g -> g to g.servers.filter { it.matches(query) && (it.shows(show) || it.id in tapped) }.sortedBy { places[it.id] ?: Int.MAX_VALUE } }
             .filter { (g, list) -> list.isNotEmpty() || query.isBlank() && show == Show.All && g.sub != null }
     }
     val failed = remember(s.servers, live) { s.servers.count { it.real?.result == "failed" && it.id != live } }
@@ -195,8 +204,16 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
     remember(places) { places.also { if (listState.firstVisibleItemIndex > 0 && !listState.isScrollInProgress) listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) } }
 
     var asking by remember { mutableStateOf<List<String>?>(null) }
+    fun test(ids: List<String>?, kind: String = "real") {
+        tapped = emptySet()
+        model.test(ids, kind)
+    }
+    fun ping(server: Server) {
+        if (s.testing?.background != false || tapped.isNotEmpty()) tapped = tapped + server.id
+        model.test(listOf(server.id))
+    }
     fun startSpeed(ids: List<String>) {
-        model.test(ids, "speed")
+        test(ids, "speed")
         order = Order.Speed
     }
     fun speedTest(of: List<Server>) {
@@ -205,6 +222,8 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
         val ids = can.filter { it.real?.ok == true }.byDelay().ifEmpty { can }.map { it.id }
         if (ids.size > 1) asking = ids else if (ids.isNotEmpty()) startSpeed(ids)
     }
+    // The delay of one server shows in its own row.
+    val running = s.testing?.takeIf { !it.background && tapped.isEmpty() && (it.total != 1 || it.kind == "speed") }
     val low = LocalWindowInfo.current.containerDpSize.height < 480.dp
     // A tap connects, as it does on Home, and Home shows how it goes.
     val use = { to: Pick ->
@@ -226,7 +245,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
         if (picked.isNotEmpty()) {
             Picking(
                 picked.size, onClose = { picked = emptySet() },
-                onDelay = { model.test(picked.toList()); picked = emptySet() },
+                onDelay = { test(picked.toList()); picked = emptySet() },
                 onSpeed = { speedTest(s.servers.filter { it.id in picked }); picked = emptySet() },
                 onCopy = {
                     val ids = picked.toList()
@@ -256,11 +275,10 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
         } else search(side.padding(top = 8.dp, bottom = 8.dp))
         val head: @Composable () -> Unit = {
             if (s.servers.isNotEmpty()) Chips(s.servers, groups, show, only, Modifier.fillMaxWidth()) { to, group -> show = to; only = group }
-            val running = s.testing?.takeIf { !it.background }
             if (running != null || race != null) TestProgress(running, race, side.padding(vertical = 4.dp)) { model.run { Engine.request("cancel_test") } }
             else if (s.servers.isNotEmpty()) Tests(
                 side.padding(vertical = 4.dp), within, pick.server == null && pick.group == only.orEmpty(),
-                onBest = { use(Pick(only.orEmpty())) }, onDelay = { model.test(within?.servers?.map { it.id }) }, onSpeed = { speedTest(listed) },
+                onBest = { use(Pick(only.orEmpty())) }, onDelay = { test(within?.servers?.map { it.id }) }, onSpeed = { speedTest(listed) },
             )
         }
         if (found.isEmpty()) {
@@ -280,7 +298,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                 for ((g, list) in found) {
                     val open = query.isNotBlank() || g.name !in closed
                     item("head ${g.name}", "head") {
-                        GroupHead(g, open, side, { closed = if (open) closed + g.name else closed - g.name }, { g.sub?.let { model.updateSubs(it.id) } }) { menuGroup = g }
+                        GroupHead(g, open, g.servers.any { it.id in waiting }, side, { test(g.servers.map { it.id }) }, { closed = if (open) closed + g.name else closed - g.name }, { g.sub?.let { model.updateSubs(it.id) } }) { tapped = emptySet(); menuGroup = g }
                     }
                     if (!open) continue
                     itemsIndexed(list, { _, it -> it.id }, { _, _ -> "server" }) { i, server ->
@@ -290,6 +308,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                             Modifier.zIndex((((server.testedAt ?: 0) - since).coerceAtLeast(0) / 1000f)).animateItem(null, spring(.9f, 380f, IntOffset.VisibilityThreshold), null).then(side).padding(bottom = if (i == list.lastIndex) 0.dp else JOIN),
                             order == Order.Speed, beat.takeIf { server.id in waiting }, s.testing?.kind == "speed", if (selecting) server.id in picked else null, shown == server.id, onShow != null,
                             onSelect = { picked = picked.toggle(server.id) },
+                            onTest = { ping(server) },
                             onMenu = { if (onShow != null) onShow(server.id) else menuServer = server },
                         ) {
                             if (selecting) picked = picked.toggle(server.id)
@@ -301,7 +320,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
                 }
             }
             // Only a test that runs on while the list is read stays in sight.
-            s.testing?.takeIf { !it.background && !atTop }?.let { TestProgress(it, race, Modifier.align(Alignment.BottomEnd).padding(16.dp, 0.dp, 16.dp, room + 12.dp)) { model.run { Engine.request("cancel_test") } } }
+            running?.takeIf { !atTop }?.let { TestProgress(it, race, Modifier.align(Alignment.BottomEnd).padding(16.dp, 0.dp, 16.dp, room + 12.dp)) { model.run { Engine.request("cancel_test") } } }
         }
     }
     asking?.let { ids -> SpeedSheet(ids, s.servers.any { it.real?.ok == true }, { asking = null }, ::startSpeed) }
@@ -492,7 +511,7 @@ private fun TestProgress(test: Testing?, race: Race?, modifier: Modifier, onStop
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GroupHead(g: Group, open: Boolean, modifier: Modifier, onToggle: () -> Unit, onUpdate: () -> Unit, onMenu: () -> Unit) {
+private fun GroupHead(g: Group, open: Boolean, testing: Boolean, modifier: Modifier, onTest: () -> Unit, onToggle: () -> Unit, onUpdate: () -> Unit, onMenu: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val name = iso(groupName(g.name))
     Row(modifier.padding(top = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -513,7 +532,12 @@ private fun GroupHead(g: Group, open: Boolean, modifier: Modifier, onToggle: () 
             note()
         }
         val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-        if (g.sub != null) {
+        if (g.servers.isNotEmpty()) {
+            if (testing) Box(Modifier.size(48.dp), Alignment.Center) { Reaching() }
+            else IconAction(R.drawable.ic_signal, t("Test {name}", "name" to name), tint = quiet, onClick = onTest)
+        }
+        // With little room for the name, updating is left to the menu.
+        if (g.sub != null && (g.servers.isEmpty() || !largeText() && LocalWindowInfo.current.containerDpSize.width >= 350.dp)) {
             if (g.sub.updating) Box(Modifier.size(48.dp), Alignment.Center) { Reaching() }
             else IconAction(R.drawable.ic_arrow_path, t("Update {name}", "name" to name), tint = quiet, onClick = onUpdate)
         }
@@ -549,7 +573,7 @@ internal fun quota(sub: Sub?): Pair<Long, Long>? {
 @Composable
 internal fun ServerRow(
     server: Server, state: Status?, picked: Boolean, first: Boolean, last: Boolean, modifier: Modifier = Modifier,
-    bySpeed: Boolean = false, beat: State<Float>? = null, measuring: Boolean = false, selected: Boolean? = null, shown: Boolean = false, pane: Boolean = false, onSelect: (() -> Unit)? = null, onMenu: (() -> Unit)? = null, onPick: () -> Unit,
+    bySpeed: Boolean = false, beat: State<Float>? = null, measuring: Boolean = false, selected: Boolean? = null, shown: Boolean = false, pane: Boolean = false, onSelect: (() -> Unit)? = null, onTest: (() -> Unit)? = null, onMenu: (() -> Unit)? = null, onPick: () -> Unit,
 ) {
     val says = if (state != null) statusName(state) else if (server.vpnOnly) t("Windows only") else null
     val press = remember { MutableInteractionSource() }
@@ -561,6 +585,32 @@ internal fun ServerRow(
     val fill by animateColorAsState(if (live) scheme.primaryContainer else if (selected == true || selected == null && shown) scheme.surfaceContainerHighest else scheme.surfaceContainer, tween(200, easing = Ease), label = "row")
     val shape = if (live) RoundedCornerShape(16.dp) else stackedShape(first, last, 16.dp, 4.dp)
     val quiet = if (live) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+    val test = onTest?.takeIf { selected == null && server.real?.result != "unsupported" }
+    val tap = remember { MutableInteractionSource() }
+    val value = @Composable { column: Boolean ->
+        if (test == null) Value(server, bySpeed, beat, measuring, quiet, column)
+        else Box(
+            Modifier.squish(tap)
+                .semantics {
+                    contentDescription = t("Test {name}", "name" to iso(name))
+                    stateDescription = if (beat != null) t("Testing…") else listOfNotNull(delayText(server.real), server.speed?.bytesPerSec?.let { iso("${mbps(it)} ${unit("Mbps")}") }).joinToString(" · ")
+                }
+                .combinedClickable(tap, null, enabled = beat == null, role = Role.Button, onLongClickLabel = if (onSelect != null) t("Select") else null, onLongClick = onSelect, onClick = test)
+                .defaultMinSize(72.dp, 48.dp),
+            Alignment.CenterStart,
+        ) {
+            // Under a name the button looks lower than the place a finger has, so the row stays short.
+            Box(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(LocalContentColor.current.copy(alpha = .06f)).defaultMinSize(72.dp, if (column) 48.dp else 36.dp).padding(8.dp, 4.dp).clearAndSetSemantics {},
+                if (column) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
+                if (server.real == null && server.speed == null && beat == null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(R.drawable.ic_signal, size = 18.dp, tint = if (live) quiet else scheme.primary)
+                    Text(t("Test"), color = if (live) quiet else scheme.primary, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                } else Value(server, bySpeed, beat, measuring, quiet, column)
+            }
+        }
+    }
     Row(
         modifier.fillMaxWidth().squish(press).background(fill, shape)
             .semantics {
@@ -568,7 +618,7 @@ internal fun ServerRow(
                 if (says != null) stateDescription = says
             }
             .combinedClickable(press, null, onClickLabel = if (selected != null) t("Select") else if (server.vpnOnly || pane) t("Details") else t("Connect"), role = if (selected != null) Role.Checkbox else Role.Button, onLongClickLabel = if (onSelect != null) t("Select") else null, onLongClick = onSelect) { if (server.vpnOnly && selected == null) onMenu?.invoke() else onPick() }
-            .heightIn(min = 64.dp).padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+            .heightIn(min = 64.dp).padding(start = 16.dp, top = 8.dp, bottom = if (large && test != null) 2.dp else 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides if (live) scheme.onPrimaryContainer else scheme.onSurface) {
@@ -580,11 +630,13 @@ internal fun ServerRow(
                     says ?: if (picked && !live) t("Your choice") else listOfNotNull(server.kind(2), server.way()).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium, maxLines = if (large) 2 else 1, overflow = TextOverflow.Ellipsis, color = if (picked && !live) scheme.primary else quiet,
                 )
-                if (!server.vpnOnly && large) Value(server, bySpeed, beat, measuring, quiet, false)
+                if (!server.vpnOnly && large) value(false)
             }
-            if (!server.vpnOnly && !large) Value(server, bySpeed, beat, measuring, quiet, true)
-            if (selected == null && onMenu != null) IconAction(R.drawable.ic_ellipsis_vertical, t("More for {name}", "name" to iso(name)), Modifier.width(44.dp), tint = quiet, onClick = onMenu)
-            else Spacer(Modifier.size(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!server.vpnOnly && !large) value(true)
+                if (selected == null && onMenu != null) IconAction(R.drawable.ic_ellipsis_vertical, t("More for {name}", "name" to iso(name)), Modifier.width(44.dp), tint = quiet, onClick = onMenu)
+                else Spacer(Modifier.size(16.dp))
+            }
         }
     }
 }

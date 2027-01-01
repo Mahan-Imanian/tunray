@@ -113,7 +113,6 @@ import app.tunray.android.byDelay
 import app.tunray.android.bytes
 import app.tunray.android.clock
 import app.tunray.android.countryName
-import app.tunray.android.digits
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.Server
 import app.tunray.android.engine.Snapshot
@@ -186,7 +185,9 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
     }
     // A first answer can come before this sees the test begin.
     val since = remember(s.testing == null) { System.currentTimeMillis() - 300 }
-    HomeContent(model, wide, HomeState(s, status, link, broken, ready, home = home, race = remember(s, since) { raceOf(s, since) }, flowing = flowing))
+    // A test the user started shows its progress under Servers. Here it's only part of connecting.
+    val connecting = status == Status.Connecting || status == Status.Reconnecting
+    HomeContent(model, wide, HomeState(s, status, link, broken, ready, home = home, race = remember(s, since, connecting) { if (connecting) raceOf(s, since) else null }, flowing = flowing))
 }
 
 private class Focus(h: HomeState, pick: Pick) {
@@ -744,8 +745,10 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
         // The test before a connection belongs to it. Cancel stops both.
         val busy = h.status == Status.Connecting || h.status == Status.Reconnecting
         val test = if (busy) Action(R.drawable.ic_signal, t("Test all"), t("Test servers"), false) {}
-        else if (testing != null) Action(R.drawable.ic_x_mark, if (testing.total > 0) digits(testing.done) + "/" + digits(testing.total) else t("Testing…"), t("Stop")) { model.run { Engine.request("cancel_test") } }
-        else Action(R.drawable.ic_signal, t("Test all"), t("Test servers")) { model.test(null) }
+        else Action(R.drawable.ic_signal, t("Test all"), t("Test servers")) {
+            if (testing == null) model.test(null)
+            model.open(Tab.Servers)
+        }
         if (it) listOf(
             if (canPass(model)) Action(R.drawable.ic_power, t("Try again"), t("Connect again")) { model.connect() }
             else if (canUpdate(s, pick)) Action(R.drawable.ic_arrow_path, if (model.updating) t("Updating…") else t("Update"), if (sub != null) t("Update {name}", "name" to iso(sub.name)) else t("Update your subscriptions"), !model.updating, model.updating) { model.updateAndConnect(sub?.id) }
@@ -840,7 +843,7 @@ private fun Hop(modifier: Modifier, server: Server?, race: Race?, tall: Boolean,
     val edge = scheme.primary
     Column(
         modifier.squish(press).clickable(press, null, onClickLabel = t("Connect"), role = Role.Button) { feel.press(); onClick() }.padding(vertical = 4.dp)
-            .clearAndSetSemantics { contentDescription = joined(if (lead) t("Fastest server") else server?.land?.let(::countryName).orEmpty(), server?.takeIf { !lead }?.let { iso(flagged(it.name).second) }.orEmpty(), delay?.let { iso(ms(it)) } ?: t("Not tested")) },
+            .clearAndSetSemantics { contentDescription = joined(if (lead) t("Fastest server") else server?.land?.let(::countryName).orEmpty(), server?.takeIf { !lead }?.let { iso(flagged(it.name).second) }.orEmpty(), delay?.let { iso(ms(it)) } ?: if (server?.real?.failed == true) t("No answer") else t("Not tested")) },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -853,7 +856,7 @@ private fun Hop(modifier: Modifier, server: Server?, race: Race?, tall: Boolean,
             else if (server != null) Coin(server, size)
         }
         val shown by animateFloatAsState(if (waiting) 0f else 1f, tween(180), label = "delay")
-        Text(delay?.let { iso(ms(it)) } ?: "–", Modifier.padding(top = 2.dp).graphicsLayer { alpha = shown }, if (delay == null) scheme.onSurfaceVariant else if (delay >= SLOW) ink.slow else scheme.onSurface, style = type.labelMedium.tabular, maxLines = 1, softWrap = false)
+        Text(delay?.let { iso(ms(it)) } ?: "–", Modifier.padding(top = 2.dp).graphicsLayer { alpha = shown }, if (server?.real?.failed == true) scheme.error else if (delay == null) scheme.onSurfaceVariant else if (delay >= SLOW) ink.slow else scheme.onSurface, style = type.labelMedium.tabular, maxLines = 1, softWrap = false)
         // The word keeps its line free under the others too. An empty line is lower in some scripts, and the panel would jump.
         Text(t("Fastest"), Modifier.wrapContentWidth(unbounded = true), if (lead) scheme.primary else Color.Transparent, style = type.labelMedium, maxLines = 1, softWrap = false)
     }

@@ -176,12 +176,7 @@ class ScreensTest(private val name: String, private val size: String, private va
     }
 
     @Test fun homeTestAll() = shot("home-test-all") {
-        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), testing = Testing("real", 4, 9)), Status.On, Link.Wifi, home = "IR", race = Race(4, 9, listOf(demo.servers[5], demo.servers[0], demo.servers[1], demo.servers[2]))))
-    }
-
-    @Test fun homeTestOver() = shot("home-test-over") {
-        val answered = listOf(demo.servers[8], demo.servers[5], demo.servers[0], demo.servers[1], demo.servers[2])
-        HomeContent(model, it, HomeState(demo, Status.Off, Link.Wifi, home = "IR", race = Race(7, 7, answered)))
+        HomeContent(model, it, HomeState(demo.copy(conn = Conn(Phase.On, "1", traffic = Totals(1, 1)), testing = Testing("real", 4, 9)), Status.On, Link.Wifi, home = "IR"))
     }
 
     @Test fun homeReconnecting() = shot("home-reconnecting") {
@@ -220,12 +215,19 @@ class ScreensTest(private val name: String, private val size: String, private va
 
     @Test fun serversSpeed() {
         model.open(Tab.Servers)
-        Engine.asked = setOf("1", "2", "3", "4", "8")
+        Engine.asked = mapOf("speed" to listOf("1", "2", "3", "4", "8").associateWith { System.currentTimeMillis() })
         Engine.speedNow.value = app.tunray.android.engine.LiveSpeed("3", 3_900_000)
         val now = System.currentTimeMillis()
         val list = demo.servers.map { s -> when (s.id) { "1" -> s.copy(speedAt = now + 1); "2" -> s.copy(speedAt = now + 2); else -> s } }
         shot("servers-speed") { ServersContent(model, demo.copy(servers = list, testing = Testing("speed", 2, 5)), Status.Off, Pick("Alpha"), it) }
         Engine.speedNow.value = null
+    }
+
+    @Test fun serversOnePing() {
+        model.open(Tab.Servers)
+        Engine.asked = mapOf("real" to mapOf("3" to System.currentTimeMillis()))
+        shot("servers-one-ping") { ServersContent(model, demo.copy(testing = Testing("real", 0, 1)), Status.Off, Pick("Alpha"), it) }
+        Engine.asked = emptyMap()
     }
 
     @Test fun notes() {

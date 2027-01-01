@@ -125,6 +125,7 @@
   "Its {n} servers go too.": "Серверы тоже удалятся: {n}.",
   "Updated {when}": "Обновлено {when}",
   "Test this group": "Проверить группу",
+  "Test {name}": "Проверить {name}",
   "Turns off the animations in the app. Android's own setting is not used.": "Отключает анимацию в приложении. Настройка Android не используется.",
   "Connect when the device starts": "Подключаться при включении устройства",
   "Uses the server or group you picked last": "К последнему выбранному серверу или группе",
