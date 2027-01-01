@@ -5,6 +5,12 @@ All notable changes to TunRay are listed here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until 1.0, minor
 versions may change behaviour and settings.
 
+## [Unreleased]
+
+### Fixed
+
+- When VPN mode stopped right after connecting while TunRay was already trying other servers, it could go off without a message. TunRay now says so.
+
 ## [0.3.1] - 2027-01-01
 
 0.3.0 was tagged but never published, so this version brings its changes too.
