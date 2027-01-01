@@ -7,9 +7,12 @@ versions may change behaviour and settings.
 
 ## [Unreleased]
 
+## [0.3.2] - 2027-01-01
+
 ### Fixed
 
 - When VPN mode stopped right after connecting while TunRay was already trying other servers, it could go off without a message. TunRay now says so.
+- Android: two test builds from before the release were also numbered 0.3.1 and can't start Xray, so WARP and every server fail with "failed its integrity check". The higher number lets them update. The published 0.3.1 files were never affected.
 
 ## [0.3.1] - 2027-01-01
 
@@ -560,7 +563,8 @@ versions may change behaviour and settings.
   multiplexing and log detail.
 - A diagnostics report with addresses, names and IDs removed.
 
-[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/Mahan-Imanian/tunray/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/Mahan-Imanian/tunray/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/Mahan-Imanian/tunray/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.11...v0.3.0
 [0.2.11]: https://github.com/Mahan-Imanian/tunray/compare/v0.2.10...v0.2.11

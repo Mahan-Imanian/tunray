@@ -1,21 +1,23 @@
 TunRay now runs on **Windows, Android, Linux and Mac**. This version has a new way to reach servers your network blocks, and it finds you another server when yours stops working.
 
-<p align="center"><img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/release-hero.webp" alt="TunRay 0.3.1 for Windows, Android, Linux and Mac. The desktop app and the Android app with sample data." width="900"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/release-hero.webp" alt="TunRay 0.3.2 for Windows, Android, Linux and Mac. The desktop app and the Android app with sample data." width="900"></p>
+
+**Fixed in 0.3.2:** when VPN mode stops right after connecting, TunRay now always tells you. If TunRay on your Android phone says "failed its integrity check", you have an early test build, and this version replaces it.
 
 ## Download
 
 | Your device | Get this one | Other versions |
 |---|---|---|
-| **Windows** 10 and 11 | [**Installer**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-setup.exe) · [32-bit](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-setup.exe) (Windows 10) |
-| **Android** 7.0 or later | [**APK**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | Smaller: [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86.apk) |
-| **Mac**, macOS 13.3 or later | [**DMG**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | One file for Apple silicon and Intel |
-| **Ubuntu and Debian** | [**deb**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) |
-| **Fedora and openSUSE** | [**rpm**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) |
-| **Other Linux** | [**AppImage**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage), without VPN mode | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) |
+| **Windows** 10 and 11 | [**Installer**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_x64-setup.exe) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_arm64-setup.exe) · [32-bit](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_x86-setup.exe) (Windows 10) |
+| **Android** 7.0 or later | [**APK**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_android-universal.apk) | Smaller: [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_android-x86.apk) |
+| **Mac**, macOS 13.3 or later | [**DMG**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_universal.dmg) | One file for Apple silicon and Intel |
+| **Ubuntu and Debian** | [**deb**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_amd64.deb) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_arm64.deb) |
+| **Fedora and openSUSE** | [**rpm**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay-0.3.2-1.x86_64.rpm) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay-0.3.2-1.aarch64.rpm) |
+| **Other Linux** | [**AppImage**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_amd64.AppImage), without VPN mode | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_aarch64.AppImage) |
 
 The middle column is right for most people. Already have TunRay 0.2.1 or later on Windows? It offers this update itself.
 
-Portable for Windows, without VPN mode: [x64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip) · [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-portable.zip) · [32-bit](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-portable.zip)
+Portable for Windows, without VPN mode: [x64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_x64-portable.zip) · [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_arm64-portable.zip) · [32-bit](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.2/TunRay_0.3.2_x86-portable.zip)
 
 Install help: [English](https://github.com/Mahan-Imanian/tunray#installation) · [فارسی](https://github.com/Mahan-Imanian/tunray/blob/main/README.fa.md) · [Русский](https://github.com/Mahan-Imanian/tunray/blob/main/README.ru.md) · [简体中文](https://github.com/Mahan-Imanian/tunray/blob/main/README.zh-CN.md)
 
@@ -78,7 +80,6 @@ See the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.
 - If TunRay's Windows service crashes, traffic can get out for a few seconds before the kill switch blocks again.
 - When you turn on VPN mode, TunRay first turns off another VPN that takes all traffic: WireGuard tunnels on Windows, WireGuard and OpenVPN running as a service on Linux. On Windows this was tested with a stand-in service, not with the WireGuard app. Turn off any other VPN yourself, and every VPN on a Mac.
 - If you start another VPN while VPN mode is on, TunRay disconnects and tells you. With the kill switch on, it keeps blocking, and you choose whether to disconnect. Next to WireGuard set up for all traffic, nothing loads until you turn one of the two off.
-- When VPN mode stops right after connecting while TunRay is already trying other servers, it can go off without a message. The next version fixes this.
 - On Android, the search for a working WARP route and the WARP country choice weren't tried in the final app.
 - On Android, **Block traffic** ends when another VPN app takes over, because Android allows one VPN at a time.
 - On Windows, while the kill switch blocks and the local network is allowed, name lookups can still go to your router, which passes them on to your provider.

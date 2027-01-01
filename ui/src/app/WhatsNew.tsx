@@ -78,6 +78,8 @@ const NEWS: Record<string, () => Part[]> = {
     },
   ],
 }
+// Many people come to this one from 0.2.x.
+NEWS['0.3.2'] = NEWS['0.3.1']
 
 // A test build carries the news of the version it leads to.
 const newsOf = (version: string) => NEWS[version.replace(/-.*$/, '')]
