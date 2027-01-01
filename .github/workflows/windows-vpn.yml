@@ -9,6 +9,11 @@ on:
       sha256:
         description: SHA-256 of its setup file
         default: 7821a5a33599868fddadb6c73411f81db0ce8026ab23e3f98d6006236460894a
+      only:
+        description: all, or block for the round where WireGuard blocks all other traffic
+        type: choice
+        options: [all, block]
+        default: all
 
 permissions:
   contents: read
@@ -38,9 +43,10 @@ jobs:
         timeout-minutes: 32
         env:
           SHA256: ${{ inputs.sha256 }}
+          ONLY: ${{ inputs.only }}
         run: |
           $setup = @(Get-ChildItem build -Recurse -Filter '*x64-setup.exe')
           if ($setup.Count -ne 1) { throw "Expected one setup file, found $($setup.Count)" }
           $got = (Get-FileHash $setup[0].FullName -Algorithm SHA256).Hash.ToLower()
           if ($got -ne $env:SHA256) { throw "The setup file's hash is $got" }
-          scripts/win-other-vpn.ps1 $setup[0].FullName
+          scripts/win-other-vpn.ps1 $setup[0].FullName -Only $env:ONLY
