@@ -5,6 +5,8 @@ package app.tunray.android
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
@@ -47,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /** The service with an interface that always opens. */
 class TestVpnService : TunRayVpnService() {
@@ -591,11 +594,16 @@ class ServiceTest {
         assertEquals(Status.Blocked, Tunnel.status.value)
     }
 
-    private fun taken(): Pair<String, String> {
+    private fun taken(other: Boolean = true): Pair<String, String> {
         Engine.state.value = Snapshot(servers = listOf(server("1")))
         connect()
         service.get().onRevoke()
         pass(1_000)
+        if (other) {
+            val network = context.getSystemService(ConnectivityManager::class.java)
+            shadowOf(network).setNetworkCapabilities(network.activeNetwork, ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_VPN) })
+        }
+        pass(3_000)
         assertEquals(Status.Off, Tunnel.status.value)
         return shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications.map { shadowOf(it) }
             .map { it.contentTitle.toString() to it.contentText.toString() }.single { it.first.startsWith("TunRay disc") }
@@ -605,6 +613,12 @@ class ServiceTest {
     fun `another VPN taking over says the connection ended`() {
         val (_, text) = taken()
         assertTrue(text, "took over" in text && "Block traffic" !in text)
+    }
+
+    @Test
+    fun `turned off in Android it doesn't name another VPN app`() {
+        val (_, text) = taken(other = false)
+        assertEquals("The VPN was turned off in Android, so TunRay disconnected", text)
     }
 
     @Test

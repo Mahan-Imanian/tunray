@@ -24,6 +24,7 @@ import app.tunray.android.Lang
 import app.tunray.android.Patience
 import app.tunray.android.Pick
 import app.tunray.android.Prefs
+import app.tunray.android.Status
 import app.tunray.android.choose
 import app.tunray.android.engine.Engine
 import app.tunray.android.engine.EngineError
@@ -579,11 +580,17 @@ open class TunRayVpnService : VpnService() {
 
     /** Another VPN took over, or the user turned TunRay off in Android's settings. */
     override fun onRevoke() {
-        val why = t("Another VPN app took over, so TunRay disconnected")
         val open = if (Prefs.holdTraffic.value) t("Block traffic is off until you connect again.") else null
-        Engine.notices.tryEmit(Notice(level = "error", title = why, detail = open))
-        unseen(if (open == null) why else joined(why + if (I18n.lang == Lang.Zh) "。" else ".", open), ended = true)
+        val app = applicationContext
         finish()
+        App.scope.launch {
+            // Android doesn't say who ended it, and another VPN needs a moment to come up.
+            val taken = (1..TAKEN_LOOKS).any { Tunnel.other(app) || delay(TAKEN_LOOK_MS).let { false } }
+            if (!taken && Tunnel.status.value != Status.Off) return@launch
+            val why = if (taken) t("Another VPN app took over, so TunRay disconnected") else t("The VPN was turned off in Android, so TunRay disconnected")
+            Engine.notices.tryEmit(Notice(level = "error", title = why, detail = open))
+            if (!MainActivity.visible) Notify.failed(app, if (open == null) why else joined(why + if (I18n.lang == Lang.Zh) "。" else ".", open), t("TunRay disconnected"))
+        }
     }
 
     /** The tile and a restart connect with the app closed, so a reason they failed goes where it can be seen. */
@@ -606,6 +613,8 @@ open class TunRayVpnService : VpnService() {
     }
 
     companion object {
+        private const val TAKEN_LOOKS = 6
+        private const val TAKEN_LOOK_MS = 500L
         const val CONNECT = "app.tunray.android.CONNECT"
         const val DISCONNECT = "app.tunray.android.DISCONNECT"
         private const val MTU = 1500

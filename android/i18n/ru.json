@@ -193,6 +193,7 @@
   "Use this rule": "Использовать это правило",
   "Search again": "Искать снова",
   "Android didn't let TunRay start the VPN. Open TunRay and connect there.": "Android не дал TunRay запустить VPN. Откройте TunRay и подключитесь в приложении.",
+  "The VPN was turned off in Android, so TunRay disconnected": "VPN отключён в Android, поэтому TunRay отключился",
   "Another VPN app took over, so TunRay disconnected": "Другое VPN-приложение заняло VPN, поэтому TunRay отключился",
   "Edit link": "Изменить ссылку",
   "Change the address, port or password": "Изменить адрес, порт или пароль",
