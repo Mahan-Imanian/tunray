@@ -181,6 +181,7 @@ mod tests {
         assert!(c.run(100, false, Some(&["wg0"])).is_empty() && !c.0.waiting());
     }
 
+    #[cfg(target_os = "linux")]
     fn event(rx: &mut tokio::sync::broadcast::Receiver<vpn_ipc::Event>) -> Option<(String, Option<String>)> {
         std::iter::from_fn(|| rx.try_recv().ok()).find_map(|e| match e {
             vpn_ipc::Event::Notice { kind: Some(kind), other_vpn, .. } => Some((kind, other_vpn)),
