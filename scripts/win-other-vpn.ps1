@@ -39,6 +39,7 @@ function Read-Engine([int]$ms) {
   $script:next = $null
   if ($null -eq $line) { throw 'The engine closed the pipe' }
   $m = $line | ConvertFrom-Json
+  if ($m.event) { $m = $m.event }
   if ($m.type -eq 'notice') { $script:notices.Add($m) }
   $m
 }
