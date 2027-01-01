@@ -93,3 +93,6 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   WireGuard and OpenVPN running as a service on Linux. On Windows it was tested
   with a stand-in service, not with the WireGuard app. Turn off any other VPN
   yourself, and every VPN on a Mac.
+- **Another VPN started while VPN mode is on** makes TunRay disconnect. With the
+  kill switch on, TunRay stays on and shows a message instead. If its block stops the other VPN before its
+  adapter comes up, no message appears.

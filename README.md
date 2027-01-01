@@ -341,9 +341,9 @@ tunnel, which shows roughly three to four times more for the same server.
 **Can it run next to another VPN?**
 App ports and Whole PC can, and tests go around the other VPN so results match
 your own connection. VPN mode first turns off a WireGuard tunnel that takes all
-traffic, and on Linux also OpenVPN running as a service. Next to other VPNs it
-tries to go through them or around them,
-but a VPN whose firewall or kill switch only lets traffic out through its own
+traffic, and on Linux also OpenVPN running as a service. If you start another
+VPN later, TunRay disconnects and tells you, or keeps blocking if the kill switch
+is on. Next to other VPNs it tries to go through them or around them, but a VPN whose firewall or kill switch only lets traffic out through its own
 adapter (Windscribe's does) blocks it. When VPN mode then fails on this PC,
 the message names that VPN. Turn its firewall or kill switch off or disconnect
 it to use VPN mode, or keep it and use App ports or Whole PC.

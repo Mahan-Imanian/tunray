@@ -469,9 +469,9 @@ and Whole PC still work. VPN mode works too unless that VPN's firewall or kill
 switch only lets traffic out through its own adapter, as Windscribe's does;
 TunRay then names it, and you can turn that firewall off or disconnect it.
 
-On Linux, connecting in VPN mode first turns off another VPN that takes all your
-traffic, and TunRay tells you which one. This works for WireGuard connections and
-for OpenVPN running as a system service, if your account may administer the
+On Windows and Linux, connecting in VPN mode first turns off another VPN that
+takes all your traffic, and TunRay tells you which one. This works for WireGuard
+tunnels, and on Linux also for OpenVPN running as a system service, if your account may administer the
 computer. TunRay doesn't turn that VPN back on. VPNs from other apps stay on, and
 so do VPNs that only lead to some networks, and one your server was only
 reachable through.

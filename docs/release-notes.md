@@ -62,6 +62,7 @@ The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob
 - TunRay disconnects for an update, and apps go online directly until it reconnects, also with the kill switch on.
 - If TunRay's Windows service crashes, traffic can get out for a few seconds before the kill switch blocks again.
 - When you turn on VPN mode, TunRay first turns off another VPN that takes all traffic: WireGuard tunnels on Windows, WireGuard and OpenVPN running as a service on Linux. On Windows this was tested with a stand-in service, not with the WireGuard app. Turn off any other VPN yourself, and every VPN on a Mac.
+- If you start another VPN while VPN mode is on, TunRay disconnects and tells you. With the kill switch on, it keeps blocking, and you choose whether to disconnect.
 - On Android, **Block traffic** ends when another VPN app takes over, because Android allows one VPN at a time.
 - On Windows, while the kill switch blocks and the local network is allowed, name lookups can still go to your router, which passes them on to your provider.
 - While connected, some UDP that Xray sends direct can still leave outside the tunnel (Xray issue #7533).
