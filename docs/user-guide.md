@@ -480,7 +480,9 @@ If you start another VPN that takes all your traffic while VPN mode is on,
 TunRay disconnects after a few seconds and tells you which VPN took over. With
 the kill switch on, TunRay stays connected and keeps blocking, because
 disconnecting would lift the block. A message then offers a **Disconnect**
-button.
+button. If you turn the kill switch off while that VPN is still on, TunRay
+disconnects then. WireGuard set up for all traffic blocks everything outside its
+own tunnel, TunRay too, so nothing loads until you turn one of the two off.
 
 ## Kill switch
 

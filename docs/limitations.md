@@ -94,7 +94,9 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   with a stand-in service, not with the WireGuard app. Turn off any other VPN
   yourself, and every VPN on a Mac.
 - **Another VPN started while VPN mode is on** makes TunRay disconnect. With the
-  kill switch on, TunRay stays on and shows a message instead. If its block
+  kill switch on, TunRay stays on and shows a message instead. WireGuard set up
+  for all traffic blocks TunRay as well, so nothing loads until you turn one of
+  the two off. If TunRay's block
   stops the other VPN before its adapter comes up, no message appears. A VPN
   that was on in the minute before TunRay connected is ignored when it comes
   back, so TunRay neither disconnects nor shows a message.
