@@ -437,5 +437,11 @@
   "Not protected": "Не защищено",
   "Your server didn't answer for 15 minutes.": "Ваш сервер не отвечал 15 минут.",
   "Nothing on the internet answered for 15 minutes.": "В интернете 15 минут ничего не отвечало.",
-  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "В интернете ничего не отвечает. Проверьте Wi-Fi или мобильные данные. Если они включены, возможно, интернет отключён там, где вы находитесь."
+  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "В интернете ничего не отвечает. Проверьте Wi-Fi или мобильные данные. Если они включены, возможно, интернет отключён там, где вы находитесь.",
+  "UDP doesn't get through here": "UDP здесь не проходит",
+  "UDP doesn't get through on this network right now, and all your servers need it. Add a server that uses TCP.": "Сейчас UDP не проходит в этой сети, а он нужен всем вашим серверам. Добавьте сервер, который работает через TCP.",
+  "The servers TunRay may use here all need UDP, which doesn't get through on this network right now. Pick a server from another group.": "Всем серверам, которые TunRay может здесь использовать, нужен UDP, а сейчас он не проходит в этой сети. Выберите сервер из другой группы.",
+  "Needs UDP": "Нужен UDP",
+  "TunRay disconnected": "TunRay отключён",
+  "Block traffic is off until you connect again.": "Блокировка трафика выключена, пока вы не подключитесь снова."
 }

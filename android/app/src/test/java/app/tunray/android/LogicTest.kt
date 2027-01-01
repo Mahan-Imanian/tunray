@@ -191,6 +191,11 @@ class LogicTest {
     @Test fun `likely servers are asked first`() {
         val servers = listOf(Server("dead", "d", real = Outcome("failed")), Server("new", "n"), Server("slow", "s", real = Outcome("ok", 400)), Server("quick", "q", real = Outcome("ok", 60)), Server("other", "o"))
         assertEquals(listOf("quick", "slow", "new", "dead"), likelyFirst(servers, listOf("dead", "new", "slow", "quick")))
+        val udp = servers.map { if (it.id == "quick") it.copy(needsUdp = true) else it }
+        assertEquals(listOf("slow", "new", "dead", "quick"), likelyFirst(udp, listOf("dead", "new", "slow", "quick"), noUdp = true))
+        val many = (1..20).map { server("u$it").copy(needsUdp = true) } + server("tcp")
+        assertTrue("a TCP server is in the first wave", "tcp" in firstWave(many, many.map { it.id }, 16))
+        assertEquals(16, firstWave(many, many.map { it.id }, 16).size)
     }
 
     @Test fun `a rule covers the hosts the engine says it does`() {

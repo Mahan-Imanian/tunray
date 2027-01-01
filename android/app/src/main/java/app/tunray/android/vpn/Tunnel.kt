@@ -85,7 +85,7 @@ object Tunnel {
 
     /** Whether another app's VPN is on. Asking for [permission] already ends it, so only a tap on Connect may do that. */
     fun other(context: Context): Boolean {
-        if (status.value != Status.Off) return false
+        if (status.value != Status.Off && status.value != Status.Waiting) return false
         val manager = context.getSystemService(ConnectivityManager::class.java)
         return manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
     }

@@ -169,10 +169,20 @@ fun foundSo(servers: List<Server>, ids: Set<String>, since: Long, fits: (Server)
     return fastest(through.filter(fits), ids) to (through.size >= ids.size)
 }
 
-/** The order to try servers in: the quickest known ones, then those never tested, then those that failed. */
-fun likelyFirst(servers: List<Server>, ids: Collection<String>): List<String> {
+/** The order to try servers in: the quickest known ones, then those never tested, then those that failed. With [noUdp] the ones that need UDP come after all of them. */
+fun likelyFirst(servers: List<Server>, ids: Collection<String>, noUdp: Boolean = false): List<String> {
     val wanted = ids.toSet()
-    return servers.filter { it.id in wanted }.sortedBy { s -> s.real?.let { if (it.ok) it.ms ?: 0 else Int.MAX_VALUE } ?: (Int.MAX_VALUE - 1) }.map { it.id }
+    return servers.filter { it.id in wanted }.sortedWith(compareBy({ noUdp && it.needsUdp }, { s -> s.real?.let { if (it.ok) it.ms ?: 0 else Int.MAX_VALUE } ?: (Int.MAX_VALUE - 1) })).map { it.id }
+}
+
+/** The first [n] of [order] to try. When all of them need UDP, the last few places go to servers that don't, in case UDP is what's blocked. */
+fun firstWave(servers: List<Server>, order: List<String>, n: Int): List<String> {
+    val head = order.take(n)
+    if (order.size <= n) return head
+    val udp = servers.filter { it.needsUdp }.map { it.id }.toSet()
+    if (head.any { it !in udp }) return head
+    val other = order.drop(n).filter { it !in udp }.take(n / 4)
+    return head.dropLast(other.size) + other
 }
 
 @Immutable

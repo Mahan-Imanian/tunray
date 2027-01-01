@@ -433,5 +433,11 @@
   "Not protected": "محافظت نمیشود",
   "Your server didn't answer for 15 minutes.": "سرور شما ۱۵ دقیقه پاسخ نداد.",
   "Nothing on the internet answered for 15 minutes.": "۱۵ دقیقه هیچ جای اینترنت پاسخ نداد.",
-  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "هیچ جای اینترنت پاسخ نمیدهد. وای فای یا داده موبایل را بررسی کنید. اگر روشن هستند، شاید اینترنت در منطقه شما قطع باشد."
+  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "هیچ جای اینترنت پاسخ نمیدهد. وای فای یا داده موبایل را بررسی کنید. اگر روشن هستند، شاید اینترنت در منطقه شما قطع باشد.",
+  "UDP doesn't get through here": "UDP اینجا رد نمیشود",
+  "UDP doesn't get through on this network right now, and all your servers need it. Add a server that uses TCP.": "UDP الان در این شبکه رد نمیشود و همه سرورهای شما به آن نیاز دارند. سروری اضافه کنید که از TCP استفاده کند.",
+  "The servers TunRay may use here all need UDP, which doesn't get through on this network right now. Pick a server from another group.": "همه سرورهایی که TunRay اینجا میتواند استفاده کند به UDP نیاز دارند که الان در این شبکه رد نمیشود. سروری از یک گروه دیگر انتخاب کنید.",
+  "Needs UDP": "نیاز به UDP",
+  "TunRay disconnected": "اتصال TunRay قطع شد",
+  "Block traffic is off until you connect again.": "مسدود کردن ترافیک تا اتصال دوباره شما خاموش است."
 }

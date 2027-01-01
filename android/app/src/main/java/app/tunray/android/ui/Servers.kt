@@ -128,6 +128,7 @@ import app.tunray.android.underTest
 import app.tunray.android.unit
 import app.tunray.android.vpn.Tunnel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -636,10 +637,12 @@ internal fun ServerRow(
 @Composable
 private fun Value(server: Server, bySpeed: Boolean, beat: State<Float>?, measuring: Boolean, quiet: Color, column: Boolean) {
     val now by remember(server.id) { Engine.speedNow.map { live -> live?.takeIf { it.id == server.id }?.bytesPerSec } }.collectAsState(null)
+    val noUdp by remember { Engine.state.map { it.noUdp }.distinctUntilChanged() }.collectAsState(Engine.state.value.noUdp)
     val speed = (now?.takeIf { it > 0 } ?: server.speed?.bytesPerSec?.takeIf { beat == null || !measuring })?.let { iso("${mbps(it)}\u00a0${unit("Mbps")}") }
     val second = MaterialTheme.typography.labelMedium.tabular
     val both = @Composable {
-        if (beat != null && measuring) {
+        if (noUdp && server.needsUdp && beat == null) Text(t("Needs UDP"), color = quiet, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        else if (beat != null && measuring) {
             if (speed == null) Delay(null, beat = beat) else Text(speed, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall.tabular, maxLines = 1)
             if (server.real != null) Delay(server.real, bars = false, style = second)
         } else if (bySpeed && speed != null) {

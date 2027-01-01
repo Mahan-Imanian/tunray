@@ -452,6 +452,45 @@ class ServiceTest {
         assertNull(engine.tun)
     }
 
+    private fun udp(id: String, group: String = "a") = server(id).copy(group = group, needsUdp = true)
+
+    @Test
+    fun `where UDP is blocked a group with only UDP servers leads to another group`() {
+        engine.answers = setOf("3")
+        Prefs.set(Pick("a"))
+        Engine.state.value = Snapshot(listOf(udp("1"), udp("2"), server("3").copy(group = "b")), noUdp = true)
+        connect()
+        pass(3_000)
+        assertEquals("3", Engine.state.value.conn.liveId)
+        assertEquals(setOf("3"), engine.tested.first())
+    }
+
+    @Test
+    fun `a picked UDP server that fails leads to another group`() {
+        engine.works = false
+        engine.answers = setOf("3")
+        Engine.state.value = Snapshot(listOf(udp("1"), udp("2"), server("3").copy(group = "b")))
+        connect()
+        engine.works = true
+        pass(25_000)
+        assertEquals("3", Engine.state.value.conn.liveId)
+    }
+
+    @Test
+    fun `the rules keep it in a group with only UDP servers`() {
+        Engine.settings.value = json.parseToJsonElement("""{"switching":{"groups":"own"}}""").jsonObject
+        engine.answers = setOf("3")
+        Prefs.set(Pick("a"))
+        Engine.state.value = Snapshot(listOf(udp("1"), udp("2"), server("3").copy(group = "b")), noUdp = true)
+        val said = mutableListOf<String?>()
+        scope.launch { Engine.notices.collect { said += it.kind } }
+        connect()
+        pass(200_000)
+        assertEquals(Status.Off, Tunnel.status.value)
+        assertTrue(engine.tested.none { "3" in it })
+        assertTrue("group_udp" in said)
+    }
+
     private fun notes() = shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications.map { shadowOf(it).contentTitle.toString() }
 
     /** A shutdown in the middle of a connection to server 1. */
@@ -539,6 +578,40 @@ class ServiceTest {
         engine.works = true
         pass(62_000)
         assertEquals(Status.On, Tunnel.status.value)
+    }
+
+    @Test
+    fun `turning blocking on during the wait holds the apps again`() {
+        shutdown()
+        Prefs.setHoldTraffic(true)
+        pass(1_000)
+        assertNotNull(engine.tun)
+        pass(60 * 60_000)
+        assertNotNull(engine.tun)
+        assertEquals(Status.Blocked, Tunnel.status.value)
+    }
+
+    private fun taken(): Pair<String, String> {
+        Engine.state.value = Snapshot(servers = listOf(server("1")))
+        connect()
+        service.get().onRevoke()
+        pass(1_000)
+        assertEquals(Status.Off, Tunnel.status.value)
+        return shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications.map { shadowOf(it) }
+            .map { it.contentTitle.toString() to it.contentText.toString() }.single { it.first.startsWith("TunRay disc") }
+    }
+
+    @Test
+    fun `another VPN taking over says the connection ended`() {
+        val (_, text) = taken()
+        assertTrue(text, "took over" in text && "Block traffic" !in text)
+    }
+
+    @Test
+    fun `with blocking it also says the block is off`() {
+        Prefs.setHoldTraffic(true)
+        val (_, text) = taken()
+        assertTrue(text, text.endsWith("Block traffic is off until you connect again."))
     }
 
     /** The server stops answering while the engine keeps the connection. */

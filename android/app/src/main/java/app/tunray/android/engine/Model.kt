@@ -56,6 +56,8 @@ data class Server(
     @Transient val near: String? = null,
     /** The switching rules leave it out, so only the user connects to it. */
     @SerialName("by_hand") val byHand: Boolean = false,
+    /** It can't be reached without UDP. */
+    @SerialName("needs_udp") val needsUdp: Boolean = false,
 )
 
 /** How fast the server under a speed test is so far. */
@@ -177,6 +179,8 @@ data class Snapshot(
     val subs: List<Sub> = emptyList(),
     @SerialName("warp_scan") val warpScan: WarpScan? = null,
     @SerialName("home_country") val homeCountry: String? = null,
+    /** UDP doesn't get through on this network for now. */
+    @SerialName("no_udp") val noUdp: Boolean = false,
 )
 
 @Immutable

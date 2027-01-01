@@ -34,6 +34,8 @@ fun explain(n: Notice): Message {
         "vpn_permission" -> Message(t("Android didn't allow the VPN"), t("Another app may be set as the always-on VPN. Check Android's VPN settings, then connect again."))
         "no_servers" -> Message(t("No servers yet"), t("Add a subscription or a link first."))
         "none_answered" -> Message(t("No server answered"), n.amount?.takeIf { it > 0 }?.let(::leftOut) ?: t("Your servers may be blocked on this network. Update the subscription, or try another group or network."))
+        "only_udp" -> Message(t("UDP doesn't get through here"), t("UDP doesn't get through on this network right now, and all your servers need it. Add a server that uses TCP."))
+        "group_udp" -> Message(t("UDP doesn't get through here"), t("The servers TunRay may use here all need UDP, which doesn't get through on this network right now. Pick a server from another group."))
         "connect_failed" -> Message(t("Couldn't connect to {name}", "name" to name), body, n.detail.takeIf { body == null }, filtered = filtered, tried = tried)
         "switch_failed" -> Message(t("{name} didn't answer", "name" to name), body, filtered = filtered, tried = tried)
         "server_down" -> Message(t("Your server isn't answering"), when {

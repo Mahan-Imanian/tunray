@@ -433,5 +433,11 @@
   "Not protected": "未受保护",
   "Your server didn't answer for 15 minutes.": "您的服务器已有 15 分钟没有响应。",
   "Nothing on the internet answered for 15 minutes.": "互联网已有 15 分钟没有任何响应。",
-  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "互联网上没有任何响应。请检查 Wi-Fi 或移动数据。如果它们已开启，您所在地区的互联网可能已中断。"
+  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "互联网上没有任何响应。请检查 Wi-Fi 或移动数据。如果它们已开启，您所在地区的互联网可能已中断。",
+  "UDP doesn't get through here": "UDP 在这里无法通过",
+  "UDP doesn't get through on this network right now, and all your servers need it. Add a server that uses TCP.": "UDP 目前无法通过此网络，而您的所有服务器都需要它。请添加使用 TCP 的服务器。",
+  "The servers TunRay may use here all need UDP, which doesn't get through on this network right now. Pick a server from another group.": "TunRay 在此可用的服务器都需要 UDP，而 UDP 目前无法通过此网络。请从其他分组中选择服务器。",
+  "Needs UDP": "需要 UDP",
+  "TunRay disconnected": "TunRay 已断开连接",
+  "Block traffic is off until you connect again.": "在您重新连接之前，流量阻止功能处于关闭状态。"
 }

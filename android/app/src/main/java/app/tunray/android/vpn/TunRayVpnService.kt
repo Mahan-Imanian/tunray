@@ -20,6 +20,7 @@ import app.tunray.android.AppMode
 import app.tunray.android.Backoff
 import app.tunray.android.Choice
 import app.tunray.android.I18n
+import app.tunray.android.Lang
 import app.tunray.android.Patience
 import app.tunray.android.Pick
 import app.tunray.android.Prefs
@@ -30,12 +31,14 @@ import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Phase
 import app.tunray.android.engine.Server
 import app.tunray.android.engine.Snapshot
+import app.tunray.android.firstWave
 import app.tunray.android.flagged
 import app.tunray.android.foundSo
 import app.tunray.android.inGroup
 import app.tunray.android.iso
 import app.tunray.android.joined
 import app.tunray.android.likelyFirst
+import app.tunray.android.open
 import app.tunray.android.t
 import app.tunray.android.ui.MainActivity
 import app.tunray.android.usable
@@ -233,7 +236,7 @@ open class TunRayVpnService : VpnService() {
             if (NetworkWatch.changes.value != network) wait.reset()
         }
         finish()
-        unseen(after())
+        unseen(after(), ended = last != null)
     }
 
     private enum class End { Off, Dark, Tired }
@@ -302,11 +305,13 @@ open class TunRayVpnService : VpnService() {
             while (true) {
                 awake.acquire(patience.left + CHECK_LIMIT_MS)
                 val network = NetworkWatch.changes.value
-                val moved = withTimeoutOrNull(minOf(LOOKS_MS.getOrElse(looks++) { LOOK_EVERY_MS * 3 }, patience.left)) { NetworkWatch.changes.first { it != network } } != null
+                val moved = withTimeoutOrNull(minOf(LOOKS_MS.getOrElse(looks++) { LOOK_EVERY_MS * 3 }, patience.left)) { combine(NetworkWatch.changes, Prefs.holdTraffic) { now, hold -> now != network || hold }.first { it } } != null
+                // Blocking was turned on meanwhile, so the VPN opens again and holds the apps.
+                if (Prefs.holdTraffic.value) break
                 if (NetworkWatch.link.value == Link.None) {
                     awake.release()
                     val at = SystemClock.elapsedRealtime()
-                    NetworkWatch.link.first { it != Link.None }
+                    combine(NetworkWatch.link, Prefs.holdTraffic) { link, hold -> hold || link != Link.None }.first { it }
                     patience.skip(SystemClock.elapsedRealtime() - at)
                     awake.acquire(LOOK_LIMIT_MS)
                 }
@@ -315,7 +320,7 @@ open class TunRayVpnService : VpnService() {
                     patience.begin()
                     looks = 0
                 }
-                if (internet() != false) break
+                if (Prefs.holdTraffic.value || Tunnel.other(this) || internet() != false) break
                 if (patience.left == 0L) {
                     stopped(joined(t("Nothing on the internet answered for 15 minutes."), after()))
                     return false
@@ -324,10 +329,11 @@ open class TunRayVpnService : VpnService() {
         } finally {
             if (awake.isHeld) awake.release()
         }
+        val taken = Tunnel.other(this)
         Tunnel.choosing.value = true
         Tunnel.waiting.value = false
         // Android gives no interface once another VPN app has taken over, and TunRay doesn't take it back.
-        if (openInterface()) return true
+        if (!taken && openInterface()) return true
         stopped(t("Another VPN app took over, so TunRay disconnected"))
         return false
     }
@@ -361,6 +367,15 @@ open class TunRayVpnService : VpnService() {
         val pick = Prefs.pick.value
         // After a failure the picked server's whole group is tried, so one dead server doesn't end it.
         val group = if (retry) s.servers.firstOrNull { it.id == pick.server }?.group ?: pick.group else pick.group
+        val near = s.servers.usable().inGroup(group)
+        // A group that only has UDP servers is no way out where UDP is blocked.
+        if (group.isNotEmpty() && (retry || pick.server == null && s.noUdp) && near.isNotEmpty() && near.all { it.needsUdp } && switches()) {
+            val other = if (ownGroup()) emptyList() else s.servers.usable().filter { it.group != group && !it.byHand && !it.needsUdp }.map { it.id }
+            val lists = listOf(near.open().map { it.id }, other).let { if (s.noUdp) it.reversed() else it }
+            lists.firstNotNullOfOrNull { firstToAnswer(it, retry = true) }?.let { return connectTo(it) }
+            unanswered(near)
+            return false
+        }
         val id = when (val choice = choose(s.servers, if (retry) Pick(group) else pick, if (retry) Long.MAX_VALUE else System.currentTimeMillis(), NetworkWatch.since)) {
             Choice.None -> {
                 Engine.notices.tryEmit(Notice(level = "error", kind = "no_servers"))
@@ -368,13 +383,27 @@ open class TunRayVpnService : VpnService() {
             }
             is Choice.Go -> choice.id
             is Choice.Test -> firstToAnswer(choice.ids, retry) ?: run {
-                // While traffic is held the tries go on and on, so only the ones before that say so.
-                if (!Tunnel.held.value) Engine.notices.tryEmit(Notice(level = "error", kind = "none_answered", amount = Engine.state.value.servers.usable().inGroup(group).count { it.byHand && it.real?.ok == true }.toLong()))
+                unanswered(near)
                 return false
             }
         }
         return connectTo(id)
     }
+
+    /** Says that none of [tried] answered. While traffic is held the tries go on and on, so only the ones before that say so. */
+    private fun unanswered(tried: List<Server>) {
+        if (Tunnel.held.value) return
+        val s = Engine.state.value
+        val now = tried.map { it.id }.toSet()
+        val kind = when {
+            !s.noUdp || tried.any { !it.needsUdp } -> "none_answered"
+            s.servers.usable().all { it.needsUdp } -> "only_udp"
+            else -> "group_udp"
+        }
+        Engine.notices.tryEmit(Notice(level = "error", kind = kind, amount = s.servers.count { it.id in now && it.byHand && it.real?.ok == true }.toLong()))
+    }
+
+    private fun ownGroup() = ((Engine.settings.value["switching"] as? JsonObject)?.get("groups") as? JsonPrimitive)?.contentOrNull == "own"
 
     private fun switches() = (Engine.settings.value["auto_switch"] as? JsonPrimitive)?.contentOrNull != "false"
 
@@ -389,13 +418,11 @@ open class TunRayVpnService : VpnService() {
         if (!switches()) return servers.any { it.id == last.id } && connectTo(last.id)
         val fits = { s: Server -> !s.byHand || s.id == last.id }
         val (near, away) = servers.filter(fits).partition { it.group == last.group }
-        val stay = ((Engine.settings.value["switching"] as? JsonObject)?.get("groups") as? JsonPrimitive)?.contentOrNull == "own"
-        val others = if (stay) emptyList() else away
-        val next = (near + others).singleOrNull()?.id
-            ?: firstToAnswer(near.map { it.id }, retry = true, fits)
-            ?: firstToAnswer(others.map { it.id }, retry = true, fits)
+        val others = if (ownGroup()) emptyList() else away
+        val lists = listOf(near, others).let { if (Engine.state.value.noUdp && near.all { s -> s.needsUdp }) it.reversed() else it }
+        val next = (near + others).singleOrNull()?.id ?: lists.firstNotNullOfOrNull { list -> firstToAnswer(list.map { it.id }, retry = true, fits) }
         if (next != null) return connectTo(next)
-        if (!Tunnel.held.value) Engine.notices.tryEmit(Notice(level = "error", kind = "none_answered", amount = Engine.state.value.servers.usable().count { it.byHand && it.real?.ok == true }.toLong()))
+        unanswered(if (ownGroup()) servers.inGroup(last.group) else servers)
         return false
     }
 
@@ -424,7 +451,7 @@ open class TunRayVpnService : VpnService() {
     private suspend fun firstToAnswer(ids: List<String>, retry: Boolean, fits: (Server) -> Boolean = { true }): String? {
         if (ids.isEmpty()) return null
         Tunnel.choosing.value = true
-        val order = likelyFirst(Engine.state.value.servers, ids)
+        val order = Engine.state.value.let { likelyFirst(it.servers, ids, it.noUdp) }
         val running = Engine.state.value.testing?.takeIf { it.kind == "real" }
         // What a running test found so far counts, and it goes on afterwards. Not when a connect just failed or the
         // phone changed networks since it began: then it says nothing about now.
@@ -453,7 +480,7 @@ open class TunRayVpnService : VpnService() {
         }
         try {
             if (running != null && joined == null) runCatching { Engine.request("cancel_test") }
-            val head = order.take(FIRST_WAVE)
+            val head = firstWave(Engine.state.value.servers, order, FIRST_WAVE)
             try {
                 ask(head)
             } catch (_: EngineError) {
@@ -553,14 +580,15 @@ open class TunRayVpnService : VpnService() {
     /** Another VPN took over, or the user turned TunRay off in Android's settings. */
     override fun onRevoke() {
         val why = t("Another VPN app took over, so TunRay disconnected")
-        Engine.notices.tryEmit(Notice(level = "error", title = why))
-        unseen(why)
+        val open = if (Prefs.holdTraffic.value) t("Block traffic is off until you connect again.") else null
+        Engine.notices.tryEmit(Notice(level = "error", title = why, detail = open))
+        unseen(if (open == null) why else joined(why + if (I18n.lang == Lang.Zh) "。" else ".", open), ended = true)
         finish()
     }
 
     /** The tile and a restart connect with the app closed, so a reason they failed goes where it can be seen. */
-    private fun unseen(why: String) {
-        if (!MainActivity.visible) Notify.failed(this, why)
+    private fun unseen(why: String, ended: Boolean = false) {
+        if (!MainActivity.visible) Notify.failed(this, why, if (ended) t("TunRay disconnected") else t("TunRay couldn't connect"))
     }
 
     override fun onDestroy() {
