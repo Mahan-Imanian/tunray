@@ -137,6 +137,8 @@ fun SettingsScreen(model: AppModel) {
     val hold by Prefs.holdTraffic.collectAsState()
     val (cores, first) = remember { Engine.state.map { it.core }.distinctUntilChanged() to Engine.state.value.core }
     val core by cores.collectAsState(first)
+    val (homes, known) = remember { Engine.state.map { it.homeCountry }.distinctUntilChanged() to Engine.state.value.homeCountry }
+    val home by homes.collectAsState(known)
     val open by Prefs.onOpen.collectAsState()
     val auto by Prefs.autoUpdate.collectAsState()
     val update by Updates.phase.collectAsState()
@@ -149,14 +151,15 @@ fun SettingsScreen(model: AppModel) {
         Tunnel.readGuard?.invoke()
         onPauseOrDispose {}
     }
-    SettingsContent(model, settings, OwnSettings(theme, reduce, boot, hold, unlimited, guard, open, auto), core.version, core.verified, core.error, update)
+    SettingsContent(model, settings, OwnSettings(theme, reduce, boot, hold, unlimited, guard, open, auto), core.version, core.verified, core.error, update, home)
 }
 
 @Composable
-fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: String, verified: Boolean = true, broken: String? = null, update: Update = Update.Idle) {
+fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: String, verified: Boolean = true, broken: String? = null, update: Update = Update.Idle, home: String? = null) {
     val context = LocalContext.current
     var hoursOwn by remember { mutableStateOf(false) }
     var languages by remember { mutableStateOf(false) }
+    var exits by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf<String?>(null) }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.run {
@@ -175,6 +178,10 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
         }
     }
 
+    if (exits) {
+        val state by Engine.state.collectAsState()
+        WarpCountrySheet(model, state, s.text("warp_country")) { exits = false }
+    }
     Column(Modifier.fillMaxSize()) {
         val max = if (roomy()) 1200.dp else 720.dp
         TopBar(t("Settings"), max = max)
@@ -189,6 +196,7 @@ fun SettingsContent(model: AppModel, s: JsonObject, own: OwnSettings, core: Stri
             }
             Spacer(Modifier.height(12.dp))
             Panel {
+                WarpCountryRow(s.text("warp_country"), home) { exits = true }
                 SettingRow(t("Always-on VPN"), note = when (own.guard) {
                     Guard.Strict -> t("On. Apps get no internet whenever TunRay isn't connected.")
                     Guard.On -> t("On. Android starts TunRay by itself.")

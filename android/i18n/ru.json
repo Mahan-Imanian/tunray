@@ -464,5 +464,11 @@
   "Couldn't get keys from Cloudflare": "Не удалось получить ключи от Cloudflare",
   "The Xray engine failed its integrity check.": "Ядро Xray не прошло проверку целостности.",
   "Something stopped the scan": "Что-то остановило поиск",
-  "Install TunRay again from its GitHub page.": "Установите TunRay заново со страницы на GitHub."
+  "Install TunRay again from its GitHub page.": "Установите TunRay заново со страницы на GitHub.",
+  "WARP country": "Страна WARP",
+  "Same as mine": "Как у меня",
+  "You have no server there": "У вас там нет сервера",
+  "through {name}": "через {name}",
+  "Sites see this country. For another than yours, WARP goes through your fastest server there.": "Сайты видят эту страну. Если она не ваша, WARP идёт через ваш самый быстрый сервер там.",
+  "To choose another country, add a server there first.": "Чтобы выбрать другую страну, сначала добавьте там сервер."
 }

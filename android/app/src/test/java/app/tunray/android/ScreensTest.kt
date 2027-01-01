@@ -236,6 +236,15 @@ class ScreensTest(private val name: String, private val size: String, private va
         shot("note") { ServersContent(model, demo, Status.Off, Pick("Alpha"), it) }
     }
 
+    @Test fun noteOnPanel() = sheet("note-panel") {
+        app.tunray.android.ui.WarpCountrySheet(model, demo.copy(homeCountry = "IR"), "NL") {}
+        androidx.compose.runtime.LaunchedEffect(Unit) { model.notes.show(app.tunray.android.ui.Note(t("Backup saved"), tone = app.tunray.android.ui.Tone.Good)) }
+    }
+
+    @Test fun warpSheet() = sheet("sheet-server-warp") { ServerSheet(model, demo.servers.first { it.warp != null }, false) {} }
+
+    @Test fun warpCountry() = sheet("warp-country") { app.tunray.android.ui.WarpCountrySheet(model, demo.copy(homeCountry = "IR"), "DE") {} }
+
     @Test fun noteUndo() {
         model.open(Tab.Rules)
         model.undoable(t("Rule removed")) {}

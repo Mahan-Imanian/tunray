@@ -382,6 +382,23 @@ class LogicTest {
         // A country a test read counts for the others too.
         val read = all.copy(servers = all.servers.map { if (it.id == "b") it.copy(country = "DE") else it })
         assertEquals(listOf("DE", "DE", null), read.after(all.after(Snapshot())).servers.map { it.land })
+        // Before a test has read one, the country picked for WARP stands in.
+        assertEquals(listOf("NL", "NL", null), all.copy(warpCountry = "NL").after(Snapshot()).servers.map { it.land })
+    }
+
+    @Test
+    fun `WARP can come out where the user has a server`() {
+        fun server(id: String, country: String?, real: Outcome? = null, name: String = id) = Server(id, name, country = country, real = real)
+        val s = Snapshot(
+            listOf(
+                server("slow", "DE", Outcome("ok", 300)), server("fast", "DE", Outcome("ok", 90)), server("dead", "FR", Outcome("failed")), server("new", "FR"),
+                server("home", "TR", Outcome("ok", 20)), server("named", null, name = "🇳🇱 Amsterdam"), server("guess", null).copy(near = "US"),
+                server("warp", "SE").copy(warp = kotlinx.serialization.json.JsonObject(emptyMap())), server("open", "JP").copy(vpnOnly = true),
+            ), homeCountry = "TR",
+        )
+        fun places(picked: String) = app.tunray.android.ui.warpCountries(s, picked).associate { it.first to it.second?.id }
+        assertEquals(mapOf("DE" to "fast", "FR" to "new", "NL" to "named"), places("DE"))
+        assertEquals("a picked one stays in the list without a server", mapOf("DE" to "fast", "FR" to "new", "NL" to "named", "CA" to null), places("CA"))
     }
 
     @Test

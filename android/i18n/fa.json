@@ -460,5 +460,11 @@
   "Couldn't get keys from Cloudflare": "کلیدی از Cloudflare دریافت نشد",
   "The Xray engine failed its integrity check.": "هسته Xray در بررسی صحت فایل رد شد.",
   "Something stopped the scan": "مشکلی اسکن را متوقف کرد",
-  "Install TunRay again from its GitHub page.": "TunRay را دوباره از صفحه GitHub آن نصب کنید."
+  "Install TunRay again from its GitHub page.": "TunRay را دوباره از صفحه GitHub آن نصب کنید.",
+  "WARP country": "کشور WARP",
+  "Same as mine": "همان کشور من",
+  "You have no server there": "آنجا سروری ندارید",
+  "through {name}": "از طریق {name}",
+  "Sites see this country. For another than yours, WARP goes through your fastest server there.": "سایت‌ها این کشور را میبینند. برای کشوری غیر از کشور شما، WARP از سریعترین سرور شما در آنجا رد میشود.",
+  "To choose another country, add a server there first.": "برای انتخاب کشوری دیگر، اول یک سرور در آنجا اضافه کنید."
 }

@@ -460,5 +460,11 @@
   "Couldn't get keys from Cloudflare": "无法从 Cloudflare 获取密钥",
   "The Xray engine failed its integrity check.": "Xray 内核未通过完整性校验。",
   "Something stopped the scan": "扫描被中断",
-  "Install TunRay again from its GitHub page.": "请从 GitHub 页面重新安装 TunRay。"
+  "Install TunRay again from its GitHub page.": "请从 GitHub 页面重新安装 TunRay。",
+  "WARP country": "WARP 国家",
+  "Same as mine": "与我相同",
+  "You have no server there": "你在那里没有服务器",
+  "through {name}": "经由 {name}",
+  "Sites see this country. For another than yours, WARP goes through your fastest server there.": "网站看到的是这个国家。选择其他国家时，WARP 会经由你在那里最快的服务器。",
+  "To choose another country, add a server there first.": "要选择其他国家，请先添加一个位于那里的服务器。"
 }

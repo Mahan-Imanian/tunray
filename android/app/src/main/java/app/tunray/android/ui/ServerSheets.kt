@@ -73,6 +73,7 @@ private sealed interface Step {
     data object Remove : Step
     data object Trust : Step
     data object Warp : Step
+    data object Country : Step
     data object Services : Step
     data object CleanIp : Step
     data object Entry : Step
@@ -132,6 +133,10 @@ private fun StepDialog(model: AppModel, server: Server, step: Step, onClose: () 
     is Step.Code -> QrDialog(server.name, step.link, onClose)
     Step.Trust -> TrustDialog(model, server, onClose)
     Step.Warp -> WarpByHand(model, server, onClose)
+    Step.Country -> {
+        val state by Engine.state.collectAsState()
+        WarpCountrySheet(model, state, state.warpCountry.orEmpty(), onClose)
+    }
     Step.Services -> ServicesSheet(server, onClose)
     Step.Entry -> ServerEntrySheet(model, server, onClose)
     Step.CleanIp -> CleanIpSheet(server, { id -> follow(server, id); onClose(); model.say(t("Moved to a clean address"), Tone.Good) }, onClose)
@@ -166,6 +171,7 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
         Panel(Modifier.padding(16.dp, 4.dp), fill = MaterialTheme.colorScheme.surfaceContainerHigh) {
         if (server.warp != null) {
             if (live && status == Status.On) SettingRow(t("New IP address"), note = t("Reconnects to WARP for another address"), icon = R.drawable.ic_arrow_path_rounded_square, trailing = {}, onClick = act { model.newWarpIp() })
+            WarpCountryRow(state.warpCountry.orEmpty(), state.homeCountry) { onStep(Step.Country) }
             SettingRow(t("WARP options"), note = t("Transport, address, port and site name"), icon = R.drawable.ic_adjustments_vertical, trailing = {}) { onStep(Step.Warp) }
             SettingRow(t("Find what works here"), note = t("Tries the ways into WARP on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = act { model.run { Engine.request("scan_warp") { put("id", server.id) } } })
         }

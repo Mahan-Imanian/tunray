@@ -187,6 +187,8 @@ data class Snapshot(
     val subs: List<Sub> = emptyList(),
     @SerialName("warp_scan") val warpScan: WarpScan? = null,
     @SerialName("home_country") val homeCountry: String? = null,
+    /** The country WARP comes out in when it isn't the user's own. */
+    @SerialName("warp_country") val warpCountry: String? = null,
     /** UDP doesn't get through on this network for now. */
     @SerialName("no_udp") val noUdp: Boolean = false,
 )

@@ -244,8 +244,8 @@ object Engine {
  */
 internal fun Snapshot.after(old: Snapshot): Snapshot {
     val before = old.servers.associateBy { it.id }
-    // WARP comes out in the same place whichever way in it takes, usually the user's own country.
-    val warp = servers.filter { it.warp != null && it.country != null }.maxByOrNull { it.testedAt ?: 0 }?.country ?: homeCountry ?: Places.home
+    // WARP comes out in the same place whichever way in it takes: the country picked for it, or usually the user's own.
+    val warp = servers.filter { it.warp != null && it.country != null }.maxByOrNull { it.testedAt ?: 0 }?.country ?: warpCountry ?: homeCountry ?: Places.home
     val now = servers.map { new ->
         val near = if (new.warp != null) warp else new.near ?: Places.of(new.address)
         val s = if (near != new.near) new.copy(near = near) else new
