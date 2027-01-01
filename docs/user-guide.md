@@ -944,7 +944,7 @@ the TunRay name at the top of the sidebar, and **Restart to update** appears in
 the tray menu.
 
 Click either one when it suits you. TunRay closes, installs the update, opens
-again and reconnects to the server you were on. In tests on Windows that took
+again and reconnects to the server you were on. In tests in a Windows virtual machine that took
 from one to several minutes. From the moment TunRay closes until it reconnects,
 the VPN and the kill switch are off and apps go online directly. On Linux and
 macOS the update installs first, so that starts only at the restart.
