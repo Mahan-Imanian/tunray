@@ -141,6 +141,22 @@ again. A link that matches another server in your list is refused. Disconnect
 from a server before you edit it. A server from a subscription goes back to
 the provider's version at the subscription's next update.
 
+### Groups of your own
+
+**New group**, under your groups in the sidebar, makes a group for servers you
+add by hand. Paste links, drop files or press **Add servers** while the group is
+open and they go into it. In the **Add servers** window, **Add to** picks the
+group. A subscription always keeps a group of its own.
+
+Point at the signal bars on the left of a server to get a box, and click it to
+select the server. The box in the list's header selects every server shown. With
+servers selected, the bar below tests, moves, shares or removes them together.
+**Move to group** is also in each server's menu. You can move servers into your
+own groups, not into a subscription, since its next update would drop them. A server you
+move out of a subscription stays where you put it when that updates.
+
+Right-click a group of your own to rename or remove it.
+
 ## Test servers
 
 **Test all** (or **Test group** when a group is selected) checks every server
@@ -148,9 +164,10 @@ with a real request through Xray. A server whose port answers but whose traffic
 is blocked shows as failed, not as working.
 
 You can test another group, or single servers, while a test runs. The new test
-starts straight away and shares the test slots with the first. The button next
-to **Test group** shows the progress of all of them together, and a click on it
-stops them. A delay test also goes ahead of a running speed test, which then
+starts straight away and shares the test slots with the first. Each group shows
+only its own progress, and the button beside it stops only that group's test. A
+test carries on while you look at another group or page, and its progress is
+there when you come back. **All** shows every running test together. A delay test also goes ahead of a running speed test, which then
 carries on with the servers it has left. A speed test you start during another
 test waits for it, since the two would share your line.
 
@@ -327,6 +344,18 @@ answers fails after about 18 seconds. In VPN mode you can switch between an Open
 and any other server. TunRay stops one before it starts the other, and App
 ports stay on until VPN mode is up. Picking several servers quickly is fine.
 The last pick wins.
+
+TunRay learns which servers keep working on each network, from tests and
+connections that happen anyway. One that drops often has to be much faster to be
+picked over one that keeps working. On a network it hasn't tested yet, it starts
+with a server that worked on your other networks, then with one that connects the
+way servers that work there do. All of this stays on your PC.
+
+Some networks stop letting UDP through for a while. When two UDP servers that
+worked before fail within 10 minutes, TunRay takes that as the reason, tries TCP
+servers first for up to an hour, and says so above the server list. What it
+learned about the UDP servers is kept. It ends sooner when a UDP server works
+again or you change networks.
 
 When the server stops answering, TunRay tests every server of its group at
 once, also those that failed their last test, keeping the current connection
@@ -602,10 +631,17 @@ other kind when both WireGuard and HTTP/2 or HTTP/3 got through. Press
 so the result is right for your own internet. Looking again updates the servers
 it added and keeps their keys.
 
-WARP gives you an IP address of Cloudflare, so sites don't see your own. It
-doesn't hide your country: IP checkers still show it, and sites that turn your
-country away still do. To appear in another country, use a server there, on
-its own or with WARP as its subscription's **Entry server**.
+WARP gives you an IP address of Cloudflare, so sites don't see your own. On its
+own it doesn't hide your country: IP checkers still show it, and sites that turn
+your country away still do. Cloudflare has no setting for another country.
+
+**WARP country**, in **Settings › Connection** and in a WARP server's details,
+lists the countries you have a server in. Pick one and TunRay reaches WARP
+through your best server there, so WARP should show that country. The delay you
+see is then the whole way, through both. It works only while one of your servers there
+does. With none left, WARP doesn't connect, so sites never see your own country
+by surprise. WireGuard and HTTP/3 can't go through an HTTP proxy. **Same as
+mine** goes back to WARP on its own.
 
 **New IP**, in the sidebar, on **Overview** and in the live server's menu, gets
 another address from WARP when a site has blocked or limited yours. It
@@ -760,6 +796,11 @@ current. Add one by pasting its `https://` address in **Add servers**.
   mouse or the keyboard. You can also browse for any `.exe`. You can also type a name such as `Telegram.exe`. Everything that
   app sends follows the rule. Names are matched exactly as written, so keep
   the capital letters Windows shows.
+- **Order:** the first rule that matches decides. Drag one of your rules by the
+  dots on its left to move it, or focus the dots and press the up or down arrow
+  key.
+- **Changing a rule:** click **Direct**, **Through proxy** or **Blocked** in its
+  row and pick another. You don't need to delete it and add it again.
 - **Check a site** tells you which rule a site would match.
 - Rules apply to OpenVPN servers too. If another VPN blocks the adapter Xray
   uses, the OpenVPN server still connects, but without rules.

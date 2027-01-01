@@ -938,8 +938,8 @@ kept as the server's `fm` field, and `cipherSuites` and `curvePreferences` as
 other `dialerProxy` is noted too, and the server is dialled directly.
 
 SOCKS and HTTP servers become Xray `socks` and `http` outbounds, with a user
-and password when they have one, and TLS when the config asks for it. They
-never get multiplexing. An HTTP proxy has no share link, because an `http://`
+and password when they have one, and TLS when the config asks for it. Only
+VLESS and VMess servers get multiplexing. An HTTP proxy has no share link, because an `http://`
 address is a subscription. Importers build an internal `http://` form that
 only they can read, so a pasted `http://` address never becomes a server.
 Xray's HTTP outbound carries TCP only. In VPN mode, UDP to such a server
