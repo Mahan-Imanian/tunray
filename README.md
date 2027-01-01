@@ -27,10 +27,7 @@
 [Русский](README.ru.md)
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp">
-    <img src="docs/assets/hero-light.webp" alt="TunRay on a PC and on an Android phone. The PC shows twelve servers with their delays, connected to Frankfurt 1 in VPN mode. The phone shows the same kind of list on a map." width="900">
-  </picture>
+  <img src="docs/assets/hero.webp" alt="TunRay on a PC and on an Android phone with sample data. The PC lists fourteen servers with their delays, thirteen of them working, and is connected to Frankfurt. The phone shows the same server on a map." width="900">
 </p>
 
 </div>

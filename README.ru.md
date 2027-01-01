@@ -26,10 +26,7 @@
 [中文](README.zh-CN.md)
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp">
-    <img src="docs/assets/hero-light.webp" alt="TunRay на компьютере и на телефоне с Android: список серверов с задержками и серверы на карте." width="900">
-  </picture>
+  <img src="docs/assets/hero.webp" alt="TunRay на компьютере и на телефоне с Android, данные для примера: четырнадцать серверов с задержками и подключение к Frankfurt на карте." width="900">
 </p>
 
 </div>

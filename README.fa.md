@@ -28,10 +28,7 @@
 [Русский](README.ru.md)
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp">
-    <img src="docs/assets/hero-light.webp" alt="TunRay روی رایانه و گوشی اندروید. رایانه دوازده سرور را با تأخیرشان نشان میدهد و در حالت VPN به Frankfurt 1 وصل است. گوشی سرورها را روی نقشه نشان میدهد." width="900">
-  </picture>
+  <img src="docs/assets/hero.webp" alt="TunRay روی رایانه و گوشی اندروید با داده نمونه. رایانه چهارده سرور را با تأخیرشان نشان میدهد و به Frankfurt وصل است. گوشی همان سرور را روی نقشه نشان میدهد." width="900">
 </p>
 
 </div>

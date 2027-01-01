@@ -1,6 +1,6 @@
 TunRay now runs on **Windows, Android, Linux and Mac**. This version has a new way to reach servers your network blocks, and it finds you another server when yours stops working.
 
-<p align="center"><img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/release-hero.webp" alt="TunRay 0.3.1 for Windows, Android, Linux and Mac. The desktop app and the Android app with sample data." width="900"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/release-hero.webp" alt="TunRay, the VPN app that finds a working connection. The desktop app and the Android app with sample data." width="900"></p>
 
 ## Download
 
