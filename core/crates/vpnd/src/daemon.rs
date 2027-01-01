@@ -875,6 +875,16 @@ fn other_vpn_may_block(error: &str) -> bool {
     }
 }
 
+#[derive(Default)]
+struct NetworkLook {
+    /// The other VPNs and proxies in the way aren't the same as before.
+    conflicts_changed: bool,
+    /// Which network this PC is on.
+    signature: String,
+    /// The other VPNs that want all traffic, or None when that can't be read.
+    full_vpns: Option<Vec<vpn_core::full_vpn::FullVpn>>,
+}
+
 /// The name the user knows a connected VPN by, when one other than TunRay's is connected.
 async fn other_vpn_label() -> Option<String> {
     tokio::task::spawn_blocking(|| {
@@ -1167,6 +1177,7 @@ mod exit;
 #[cfg(test)]
 mod failover_test;
 mod fallback;
+mod give_way;
 mod groups;
 mod home;
 mod learning;
@@ -2059,19 +2070,19 @@ impl Daemon {
 
     /// Read-only, about 15 ms. True when the list changed.
     pub async fn refresh_conflicts(&self) -> bool {
-        self.look_at_network().await.0
+        self.look_at_network().await.conflicts_changed
     }
 
-    /// Whether the other VPNs and proxies in the way changed, and the signature of the network this PC is on.
-    async fn look_at_network(&self) -> (bool, String) {
+    async fn look_at_network(&self) -> NetworkLook {
         let ours = self.sysproxy.is_ours();
-        let (found, signature) = tokio::task::spawn_blocking(move || {
+        let (found, signature, full_vpns) = tokio::task::spawn_blocking(move || {
             let adapters = vpn_core::netenv::adapters().ok();
             #[cfg(target_os = "android")]
             let signature = vpn_core::android::signature();
             #[cfg(not(target_os = "android"))]
             let signature = adapters.as_deref().map(crate::resilience::network_signature).unwrap_or_default();
-            (vpn_core::netenv::scan_with(&adapters.unwrap_or_default(), ours), signature)
+            let full_vpns = adapters.as_deref().and_then(vpn_core::full_vpn::now);
+            (vpn_core::netenv::scan_with(&adapters.unwrap_or_default(), ours), signature, full_vpns)
         })
         .await
         .unwrap_or_default();
@@ -2082,7 +2093,7 @@ impl Daemon {
         let mut inner = self.inner.lock().await;
         let changed = inner.conflicts != views;
         inner.conflicts = views;
-        (changed, signature)
+        NetworkLook { conflicts_changed: changed, signature, full_vpns }
     }
 
     pub async fn is_idle(&self) -> bool {
@@ -4727,6 +4738,7 @@ impl Daemon {
             let mut next_health = Instant::now() + HEALTH_EVERY;
             let mut next_net = Instant::now();
             let mut net_sig: Option<String> = None;
+            let mut newcomers = give_way::Newcomers::default();
             let mut misses = 0u32;
             let mut trigger: Option<&'static str> = None;
             let mut next_subs = Instant::now() + Duration::from_secs(20);
@@ -4770,8 +4782,12 @@ impl Daemon {
                 if now >= next_net {
                     // Android says at once when the network changes, so looking is free there.
                     next_net = now + Duration::from_secs(if cfg!(target_os = "android") { 1 } else { 3 });
-                    let (changed, sig) = me.look_at_network().await;
-                    if changed {
+                    let NetworkLook { conflicts_changed, signature: sig, full_vpns } = me.look_at_network().await;
+                    me.watch_newcomers(&mut newcomers, full_vpns.as_deref()).await;
+                    if newcomers.waiting() {
+                        next_net = now + Duration::from_secs(1);
+                    }
+                    if conflicts_changed {
                         me.broadcast_state().await;
                     }
                     if let Some(old) = &net_sig
@@ -4809,7 +4825,8 @@ impl Daemon {
                     tokio::spawn(async move { d.scout_tick().await });
                 }
 
-                if now >= next_health && !me.recovering.load(std::sync::atomic::Ordering::SeqCst) {
+                // A VPN that is about to take over can stop the server from answering. That isn't the server's fault.
+                if now >= next_health && !newcomers.waiting() && !me.recovering.load(std::sync::atomic::Ordering::SeqCst) {
                     match me.probe_once().await {
                         None => {
                             misses = 0;

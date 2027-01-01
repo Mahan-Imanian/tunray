@@ -357,6 +357,18 @@ some networks stays on. So does any other VPN, and one a server needs, because
 its last test passed only through that VPN. TunRay then works beside it, as
 described below. A reconnect TunRay makes by itself turns nothing off.
 
+It also works the other way round. While VPN mode is on, the engine looks for a
+VPN that connected after it and wants all traffic (`vpnd/src/daemon/give_way.rs`).
+TunRay's own routes win then, so asking the system where traffic goes can't
+tell. The engine reads the routes the other VPN added instead
+(`vpn-core/src/full_vpn.rs`): a default route that beats the usual one, or
+smaller routes that add up to at least three quarters of all IPv4 addresses. On
+Linux it also reads the rules that choose a routing table. Once that holds for 4
+seconds, TunRay disconnects, as if you had pressed Disconnect. With the kill
+switch on it only shows a message. A VPN that TunRay started beside, or that
+comes back within a minute after TunRay turned it off, doesn't count. If the
+adapters or routes can't be read, nothing happens.
+
 Every 3 seconds the engine checks the network adapters and the Windows proxy
 (read-only, about 15 ms). Another VPN counts only while its adapter is up with
 an IPv4 or IPv6 address that isn't link-local, and another app's proxy only

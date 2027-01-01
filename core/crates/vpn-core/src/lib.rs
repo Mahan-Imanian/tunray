@@ -17,6 +17,8 @@ pub mod decoy;
 pub mod dns_route;
 pub mod dnscheck;
 pub mod doh;
+#[cfg_attr(target_os = "android", allow(dead_code))]
+pub mod full_vpn;
 pub mod journal;
 pub mod login;
 #[cfg(target_os = "macos")]

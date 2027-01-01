@@ -210,33 +210,37 @@ pub fn internet_adapter(adapters: &[Adapter]) -> Option<String> {
     physical_adapter(adapters)
 }
 
-/// Windows' IPv4 default routes: the LUID of each one's adapter, and the metric Windows compares, the route's and the
-/// adapter's together.
 #[cfg(windows)]
 fn default_routes() -> Vec<(u64, u32)> {
+    routes().unwrap_or_default().into_iter().filter(|r| r.len == 0).map(|r| (r.adapter, r.metric)).collect()
+}
+
+/// Windows' IPv4 routes, with the metric Windows compares: the route's and the adapter's together.
+#[cfg(windows)]
+pub(crate) fn routes() -> Option<Vec<crate::full_vpn::Route>> {
     use windows_sys::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIpForwardTable2, GetIpInterfaceEntry, InitializeIpInterfaceEntry, MIB_IPFORWARD_TABLE2, MIB_IPINTERFACE_ROW};
     use windows_sys::Win32::Networking::WinSock::AF_INET;
     let mut table: *mut MIB_IPFORWARD_TABLE2 = std::ptr::null_mut();
     // SAFETY: Windows fills `table`, which is read within its own row count and freed once.
     unsafe {
         if GetIpForwardTable2(AF_INET, &mut table) != 0 || table.is_null() {
-            return Vec::new();
+            return None;
         }
         let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
         let found = rows
             .iter()
-            .filter(|r| r.DestinationPrefix.PrefixLength == 0)
             .map(|r| {
                 let mut iface: MIB_IPINTERFACE_ROW = std::mem::zeroed();
                 InitializeIpInterfaceEntry(&mut iface);
                 iface.Family = AF_INET;
                 iface.InterfaceLuid = r.InterfaceLuid;
                 let own = if GetIpInterfaceEntry(&mut iface) == 0 { iface.Metric } else { 0 };
-                (r.InterfaceLuid.Value, r.Metric.saturating_add(own))
+                let to = Ipv4Addr::from(u32::from_be(r.DestinationPrefix.Prefix.Ipv4.sin_addr.S_un.S_addr));
+                crate::full_vpn::Route { adapter: r.InterfaceLuid.Value, to, len: r.DestinationPrefix.PrefixLength, metric: r.Metric.saturating_add(own), first: false }
             })
             .collect();
         FreeMibTable(table as *const _);
-        found
+        Some(found)
     }
 }
 

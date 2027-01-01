@@ -48,19 +48,19 @@ impl Daemon {
             self.push_log("info", "app", format!("{name} stays on, because TunRay can't turn it off"));
         }
         let Some(name) = done.off.first().cloned() else { return };
-        self.other_vpn_notice("info", "other_vpn_off", format!("TunRay turned off {name}"), "Only one VPN can carry all traffic. TunRay doesn't turn it back on when you disconnect.", &name);
+        self.other_vpn_notice("info", "other_vpn_off", format!("TunRay turned off {name}"), "Only one VPN can carry all traffic. TunRay doesn't turn it back on when you disconnect.", Some(&name));
         // One that leads only to some networks may be on still.
         let (me, generation, beside) = (self.clone(), self.conn_gen.load(SeqCst), other_vpn_label().await);
         tokio::spawn(async move {
             tokio::time::sleep(LOOK_AGAIN).await;
             let now = other_vpn_label().await;
             if me.conn_gen.load(SeqCst) == generation && now.is_some() && now != beside {
-                me.other_vpn_notice("warning", "other_vpn_back", format!("{name} turned itself back on"), "Turn it off in its own app, or it can get in the way of TunRay's VPN mode.", &name);
+                me.other_vpn_notice("warning", "other_vpn_back", format!("{name} turned itself back on"), "Turn it off in its own app, or it can get in the way of TunRay's VPN mode.", Some(&name));
             }
         });
     }
 
-    fn other_vpn_notice(&self, level: &str, kind: &str, title: String, detail: &str, vpn: &str) {
+    pub(super) fn other_vpn_notice(&self, level: &str, kind: &str, title: String, detail: &str, vpn: Option<&str>) {
         self.push_log(level, "app", title.clone());
         let _ = self.events.send(vpn_ipc::Event::Notice {
             level: level.into(),
@@ -72,7 +72,7 @@ impl Daemon {
             diagnosis: None,
             amount: None,
             cause: None,
-            other_vpn: Some(vpn.into()),
+            other_vpn: vpn.map(str::to_string),
             tried_ways: false,
         });
     }

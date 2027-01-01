@@ -11,7 +11,7 @@ import { CSS } from './style'
 import { RES, ago, fastestOf, matchesSearch, toRow, type Row } from './rows'
 import { useEngine } from './useEngine'
 import { DECIDE_MS, ERROR_MS, engineText, notify, setLogsOpener } from './notify'
-import { setNextBest, setPlanOver, setSettingsOpener, setWarpFinder } from './failures'
+import { setDisconnect, setNextBest, setPlanOver, setSettingsOpener, setWarpFinder } from './failures'
 import { ServerList, type ServerListHandle } from './ServerList'
 import { keepView, mark, onTrayRequest, openLink, takeTrayRequest, watchTraffic } from './backend'
 import { ConnModule } from './ConnModule'
@@ -976,6 +976,12 @@ export default function VpnApp() {
       }
     })
     return () => setNextBest(null)
+  }, [])
+  const stopNow = useRef(stop)
+  stopNow.current = stop
+  useEffect(() => {
+    setDisconnect(() => stopNow.current())
+    return () => setDisconnect(null)
   }, [])
   const planNow = useRef<(name: string) => string | undefined>(() => undefined)
   planNow.current = (name) => {

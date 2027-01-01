@@ -476,6 +476,12 @@ computer. TunRay doesn't turn that VPN back on. VPNs from other apps stay on, an
 so do VPNs that only lead to some networks, and one your server was only
 reachable through.
 
+If you start another VPN that takes all your traffic while VPN mode is on,
+TunRay disconnects after a few seconds and tells you which VPN took over. With
+the kill switch on, TunRay stays connected and keeps blocking, because
+disconnecting would lift the block. A message then offers a **Disconnect**
+button.
+
 ## Kill switch
 
 **Settings › Connection › Block traffic if VPN mode drops** keeps your apps

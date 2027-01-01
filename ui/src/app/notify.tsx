@@ -73,7 +73,7 @@ export function dismiss(id: string | number) {
 export function notify(level: 'error' | 'warning' | 'info', title: string, o: Opts = {}) {
   const id = o.id ?? `notify-${++seq}`
   const f = level === 'error' ? toast.error : level === 'warning' ? toast.warning : toast
-  const duration = level === 'error' ? (o.persist ? Infinity : ERROR_MS) : level === 'warning' || o.action ? DECIDE_MS : undefined
+  const duration = o.persist ? Infinity : level === 'error' ? ERROR_MS : level === 'warning' || o.action ? DECIDE_MS : undefined
   const onLogs = o.logs && openLogs ? () => (dismiss(id), openLogs?.()) : undefined
   const action = o.action && { label: o.action.label, run: () => (dismiss(id), o.action?.run()) }
   // Shown again with the same id on toggle, so Sonner measures the new height.

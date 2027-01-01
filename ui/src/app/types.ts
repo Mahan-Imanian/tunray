@@ -283,7 +283,7 @@ export type EngineEvent =
   | { type: 'server_moved'; from: string; to: string }
   | { type: 'speed_result'; id: string; result: SpeedResult; done: number; total: number }
   | { type: 'test_finished'; kind: TestKind; ok: number; total: number; cancelled: boolean; removed?: number; background?: boolean }
-  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'vpn_retrying' | 'engine_retrying' | 'gave_up' | 'gave_up_blocked' | 'tests_blocked' | 'moved_faster' | 'trying_next' | 'on_dns' | 'other_vpn_off' | 'other_vpn_back' | 'entry_gone'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server' | 'name_blocked' | 'decoy'; tried_ways?: boolean; amount?: number; cause?: FailureCause; other_vpn?: string }
+  | { type: 'notice'; level: string; title: string; detail: string | null; kind?: 'connect_failed' | 'switch_failed' | 'vpn_failed' | 'vpn_blocked' | 'server_down' | 'rules_unmet' | 'sub_expiring' | 'sub_quota' | 'kill_switch_blocking' | 'vpn_retrying' | 'engine_retrying' | 'gave_up' | 'gave_up_blocked' | 'tests_blocked' | 'moved_faster' | 'trying_next' | 'on_dns' | 'other_vpn_off' | 'other_vpn_back' | 'gave_way' | 'other_vpn_blocked' | 'entry_gone'; server?: string; kept?: string; diagnosis?: 'offline' | 'filtered' | 'server' | 'name_blocked' | 'decoy'; tried_ways?: boolean; amount?: number; cause?: FailureCause; other_vpn?: string }
   | { type: 'log'; entry: LogLine }
   | { type: 'activity'; entries: ActivityEntry[] }
   | { type: 'health'; point: HealthPoint }

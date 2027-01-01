@@ -26,6 +26,8 @@ const TITLES = {
   on_dns: () => 'Connected to {name}',
   other_vpn_off: () => 'TunRay turned off {name}',
   other_vpn_back: () => '{name} turned itself back on',
+  gave_way: () => '{name} took over, so TunRay disconnected',
+  other_vpn_blocked: () => '{name} is trying to connect',
   entry_gone: () => 'The entry server {name} is gone',
 } as const
 
@@ -122,6 +124,12 @@ export function setPlanOver(f: typeof planOver) {
   planOver = f
 }
 
+/** Disconnects TunRay, set by the app window. */
+let disconnect: (() => void) | null = null
+export function setDisconnect(f: typeof disconnect) {
+  disconnect = f
+}
+
 export type Failure = { title: string; lead?: string; detail?: string; action?: { label: string; run: () => void } }
 
 /** A cause's explanation and next step, and a button to the setting that fixes it. */
@@ -140,6 +148,11 @@ export function explainFailure(e: Notice): Failure {
   if (e.kind === 'vpn_blocked') {
     if (!e.server) return { title: t('A firewall blocks VPN mode'), lead: t("A firewall or security app on this PC refused traffic through TunRay's adapter. Whole PC and App ports still work.") }
     return { title: t(TITLES.vpn_blocked(), { name: e.server }), lead: t("{name}'s firewall only lets traffic out through its own adapter. To use VPN mode, turn off its firewall or kill switch, or disconnect it. Whole PC and App ports work alongside it.", { name: e.server }) }
+  }
+  if (e.kind === 'gave_way' || e.kind === 'other_vpn_blocked') {
+    const title = t(TITLES[e.kind](), { name: e.other_vpn ?? t('Another VPN') })
+    if (e.kind === 'gave_way') return { title, lead: t('Only one VPN can carry all traffic. To use TunRay again, turn the other one off and connect.') }
+    return { title, lead: t('The kill switch blocks it while TunRay is connected. To use it, disconnect TunRay.'), action: disconnect ? { label: t('Disconnect'), run: () => disconnect?.() } : undefined }
   }
   const title = e.kind ? t(TITLES[e.kind](), { name: e.server ?? e.other_vpn ?? '', n: e.amount ?? 0 }) : known(e.title)
   if (e.kind === 'sub_expiring' || e.kind === 'sub_quota') return { title, lead: t('Renew it with your provider to keep using its servers.') }

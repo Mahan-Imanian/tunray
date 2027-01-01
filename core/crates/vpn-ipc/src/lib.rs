@@ -950,7 +950,7 @@ pub enum Event {
         /// weren't saved, because the kill switch blocked or, with diagnosis "offline", the network was gone or, with "decoy", the kill switch kept their decoys in), "rules_unmet" (the server TunRay picked doesn't fit the switching
         /// rules, and no other one answered), "moved_faster" (a background retest moved the connection to
         /// `server`, which answered in `amount` ms, from `kept`), "other_vpn_off" (TunRay disconnected `other_vpn` for a
-        /// start the user asked for), "other_vpn_back" (that VPN connected again by itself) or "entry_gone" (`amount`
+        /// start the user asked for), "other_vpn_back" (that VPN connected again by itself), "gave_way" (`other_vpn` connected and wants all traffic, so TunRay disconnected), "other_vpn_blocked" (the same, but the kill switch blocks it) or "entry_gone" (`amount`
         /// servers used `server`, which was removed, as their entry).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kind: Option<String>,

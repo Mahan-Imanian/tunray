@@ -94,8 +94,10 @@ export function useEngine() {
           const level = e.level === 'error' ? 'error' : e.level === 'warning' || e.level === 'warn' ? 'warning' : 'info'
           if (e.kind || e.cause) {
             const f = explainFailure(e)
+            // The user is in the other VPN's window when these come.
+            const away = e.kind === 'gave_way' || e.kind === 'other_vpn_blocked'
             // One toast per kind of failure, so a repeat replaces it instead of stacking up.
-            notify(level, f.title, { id: `notice-${e.kind ?? e.title}`, lead: f.lead, detail: f.detail, action: f.action, logs: level === 'error', persist: level === 'error' })
+            notify(level, f.title, { id: `notice-${e.kind ?? e.title}`, lead: f.lead, detail: f.detail, action: f.action, logs: level === 'error', persist: level === 'error' || away })
             break
           }
           // Only errors get the technical box. Other notices read as plain text.
