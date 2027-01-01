@@ -2003,7 +2003,14 @@ impl Daemon {
             no_udp: inner.udp_gone(),
             only_udp: inner.udp_gone() && inner.profiles.iter().all(|p| udp::needs_udp(&inner.with_entry(p))),
             warp_country: inner.warp_country().map(String::from),
-            testing: inner.testing.as_ref().map(|t| TestingView { kind: t.kind.clone(), done: t.done, total: t.total, started_at: t.started_at, background: t.background.is_some(), groups: t.by_group(&inner.profiles) }),
+            testing: inner.testing.as_ref().map(|t| TestingView {
+                kind: t.kind.clone(),
+                done: t.done,
+                total: t.total,
+                started_at: t.started_at,
+                background: t.background.is_some(),
+                groups: t.by_group(&inner.profiles),
+            }),
             groups: inner.groups.clone(),
             core: self.core_view(),
             conflicts: inner.conflicts.clone(),
@@ -6667,7 +6674,10 @@ impl Daemon {
             Ok(m) => {
                 let meta = meta.unwrap_or_default();
                 // A new subscription takes the provider's own title, when it sends one and no other has it.
-                let rename = (sub.updated_at.is_none() && sub.name == asked.name).then(|| meta.title.clone()).flatten().filter(|t| *t != sub.name && !inner.subs.iter().any(|s| &s.name == t) && !inner.made_group(t));
+                let rename = (sub.updated_at.is_none() && sub.name == asked.name)
+                    .then(|| meta.title.clone())
+                    .flatten()
+                    .filter(|t| *t != sub.name && !inner.subs.iter().any(|s| &s.name == t) && !inner.made_group(t));
                 if let Some(title) = &rename {
                     inner.profiles.iter_mut().filter(|p| p.group == sub.name).for_each(|p| p.group = title.clone());
                     inner.settings.switching.rename_group(&sub.name, title);

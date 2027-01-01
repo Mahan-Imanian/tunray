@@ -184,7 +184,11 @@ mod tests {
         let bare = with(r#"{"domains":[{"names":["t.example"]}]}"#).unwrap();
         assert!(is(&bare) && mask(&bare, &[]).is_none(), "no resolver to ask");
         assert!(mask(&bare, &["192.0.2.1".parse().unwrap()]).is_some());
-        let open = |sec: &str| format!("vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.9:53?type=kcp&security={sec}&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22xdns%22%2C%22settings%22%3A%7B%22domains%22%3A%5B%7B%22names%22%3A%5B%22t.example%22%5D%7D%5D%7D%7D%5D%7D#x");
+        let open = |sec: &str| {
+            format!(
+                "vless://b831381d-6324-4d53-ad4f-8cda48b30811@203.0.113.9:53?type=kcp&security={sec}&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22xdns%22%2C%22settings%22%3A%7B%22domains%22%3A%5B%7B%22names%22%3A%5B%22t.example%22%5D%7D%5D%7D%7D%5D%7D#x"
+            )
+        };
         assert!(crate::parse::parse_link(&open("none")).unwrap_err().to_string().contains("encryption"));
         assert!(crate::parse::parse_link(&open("tls")).is_ok());
         assert!(!asked(&crate::parse::parse_link("trojan://pw@203.0.113.9:443?security=tls#x").unwrap()));

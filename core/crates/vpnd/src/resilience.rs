@@ -60,11 +60,7 @@ pub fn fallback_order(current: &Profile, all: &[Profile], last: &HashMap<String,
 /// Servers over TCP in other groups that failed or were never tested. Too unsure for any other recovery, but better than
 /// nothing when every likelier server needs UDP. Servers behind a DNS tunnel get their turn after everything else.
 pub fn over_tcp_elsewhere(current: &Profile, all: &[Profile], udp: &Udp) -> Vec<Profile> {
-    all.iter()
-        .filter(|p| p.group != current.group && !matches!(p.protocol, Protocol::OpenVpn { .. }))
-        .filter(|p| !(udp.needs)(p) && !vpn_core::dns_route::server::asked(p))
-        .cloned()
-        .collect()
+    all.iter().filter(|p| p.group != current.group && !matches!(p.protocol, Protocol::OpenVpn { .. })).filter(|p| !(udp.needs)(p) && !vpn_core::dns_route::server::asked(p)).cloned().collect()
 }
 
 /// The first `max` of `list`, with up to half the places kept for servers over TCP, so a long list of UDP servers can't

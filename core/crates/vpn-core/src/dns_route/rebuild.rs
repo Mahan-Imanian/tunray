@@ -119,7 +119,8 @@ mod tests {
         let mut small = package(&diff, 800);
         small.base = vec![base_of("a.exe", &a), base_of("cores/b.exe", &b)];
         let whole = Package { size: diff.len() as u64 + 1, base: vec![], set: "a2".into(), ..small.clone() };
-        let list = List { version: "0.3.2".into(), target: "t".into(), size: new.len() as u64, sha256: hex::encode(Sha256::digest(&new)), signature: "AAAA".into(), packages: vec![whole, small.clone()] };
+        let list =
+            List { version: "0.3.2".into(), target: "t".into(), size: new.len() as u64, sha256: hex::encode(Sha256::digest(&new)), signature: "AAAA".into(), packages: vec![whole, small.clone()] };
 
         assert_eq!(pick(&list, &d).unwrap().set, "a1");
         let old = base(&small, &d).unwrap();

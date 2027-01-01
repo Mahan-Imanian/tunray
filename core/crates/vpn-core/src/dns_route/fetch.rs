@@ -348,7 +348,13 @@ mod tests {
         assert!(Fetcher::new(&f, "u.example").unwrap().package(&p, &d, &CancellationToken::new(), |_| {}).await.is_err());
         let first = Mutex::new(None);
         let f = fake(&data, &[|_| Mood::Fine]);
-        let path = Fetcher::new(&f, "u.example").unwrap().package(&p, &d, &CancellationToken::new(), |n| { first.lock().unwrap().get_or_insert(n); }).await.unwrap();
+        let path = Fetcher::new(&f, "u.example")
+            .unwrap()
+            .package(&p, &d, &CancellationToken::new(), |n| {
+                first.lock().unwrap().get_or_insert(n);
+            })
+            .await
+            .unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), data);
         let had = first.into_inner().unwrap().unwrap();
         assert!(had >= 12_800, "kept {had}");

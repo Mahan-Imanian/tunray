@@ -73,7 +73,9 @@ impl Daemon {
     pub(super) fn first_pick(&self, inner: &Inner, judge: &Judge) -> Option<String> {
         let gone = inner.udp_gone();
         let fits = |p: &&Profile| judge.likely(p) && !matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. });
-        if let Some((_, p)) = inner.profiles.iter().filter_map(|p| Some((inner.results.get(&p.id)?.cost()?, p))).filter(|(_, p)| fits(p)).min_by_key(|(cost, p)| (asked(p), gone && needs_udp(p), *cost)) {
+        if let Some((_, p)) =
+            inner.profiles.iter().filter_map(|p| Some((inner.results.get(&p.id)?.cost()?, p))).filter(|(_, p)| fits(p)).min_by_key(|(cost, p)| (asked(p), gone && needs_udp(p), *cost))
+        {
             return Some(p.id.clone());
         }
         let mut list: Vec<Profile> = inner.profiles.iter().filter(|p| inner.results.get(&p.id).is_none_or(|r| r.real.is_none())).filter(fits).cloned().collect();
