@@ -1,47 +1,55 @@
-TunRay 0.3.1 comes to Android, Linux and Mac. It finds working servers sooner and can reach servers your network blocks by name.
+TunRay is now on **Android, Linux and Mac**, next to Windows. It also has a new way to reach servers your network blocks, and it finds you another server when yours stops working.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/hero-dark.webp">
-    <img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/hero-light.webp" alt="TunRay 0.3.1 on a PC and on an Android phone, with sample data." width="900">
-  </picture>
-</p>
+<p align="center"><img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/release-hero.webp" alt="TunRay 0.3.1, now on Android, Linux and Mac. The desktop app and the Android app with sample data." width="900"></p>
 
 ## Download
 
-| System | Most people | Other files |
+| Your device | Get this one | Other versions |
 |---|---|---|
-| **Windows** 10 and 11 | [**Installer, x64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | [Portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip), without VPN mode |
-| **Windows on ARM** (beta) | [**Installer, ARM64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-setup.exe) | [Portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-portable.zip), without VPN mode |
-| **Windows 10, 32-bit** (beta) | [**Installer, x86**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-setup.exe) | [Portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-portable.zip), without VPN mode |
-| **Android** 7.0 or later (beta) | [**APK for every phone**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | Smaller: [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86.apk) |
-| **macOS** 13.3 or later (beta) | [**DMG, Apple silicon and Intel**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | |
-| **Debian and Ubuntu** (beta) | [**deb, x64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) |
-| **Fedora and openSUSE** (beta) | [**rpm, x64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) |
-| **Other Linux** (beta) | [**AppImage, x64**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage), without VPN mode | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) |
+| **Windows** 10 and 11 | [**Installer**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-setup.exe) (beta) · [32-bit](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-setup.exe) (beta, Windows 10) |
+| **Android** 7.0 or later (beta) | [**APK**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | Smaller: [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86.apk) |
+| **Mac**, macOS 13.3 or later (beta) | [**DMG**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | One file for Apple silicon and Intel |
+| **Ubuntu and Debian** (beta) | [**deb**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) |
+| **Fedora and openSUSE** (beta) | [**rpm**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) |
+| **Other Linux** (beta) | [**AppImage**](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage), without VPN mode | [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) |
 
-x64 is the usual 64-bit Intel or AMD PC. Install help: [English](https://github.com/Mahan-Imanian/tunray#installation) · [فارسی](https://github.com/Mahan-Imanian/tunray/blob/main/README.fa.md) · [Русский](https://github.com/Mahan-Imanian/tunray/blob/main/README.ru.md) · [简体中文](https://github.com/Mahan-Imanian/tunray/blob/main/README.zh-CN.md)
+The middle column is right for most people. Already have TunRay 0.2.1 or later on Windows? It offers this update itself.
 
-**Not sure which Android file?** Take the one for every phone. The smaller ones each fit one processor type, and their first update brings the full file.
+Portable for Windows, without VPN mode: [x64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip) · [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-portable.zip) · [32-bit](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-portable.zip)
 
-**Already on Windows?** 0.2.1 and later offer this version themselves. After the update, TunRay keeps the mode you used last.
+Install help: [English](https://github.com/Mahan-Imanian/tunray#installation) · [فارسی](https://github.com/Mahan-Imanian/tunray/blob/main/README.fa.md) · [Русский](https://github.com/Mahan-Imanian/tunray/blob/main/README.ru.md) · [简体中文](https://github.com/Mahan-Imanian/tunray/blob/main/README.zh-CN.md)
 
-## What's new
+## TunRay on your phone
 
-- **A new way past name blocks.** When a TLS server fails a test, TunRay tries it again with a decoy: the network first sees a site it allows, then your real connection goes through. Servers that work this way get a **decoy** tag. The method comes from patterniha and parsa222 (Decoy222 in PattN).
-- **Tests that catch throttled servers.** Each server that answers downloads 64 KB and uploads 32 KB, so one whose data stops after the first few packets fails.
-- **Your connection comes back by itself.** When a server drops or TunRay crashes, it reconnects or moves to another server. With the kill switch on, traffic stays blocked while it tries. It gives up after 30 minutes without a connection.
-- **A working server sooner.** When yours stops answering, TunRay tests its whole group at once and moves to the fastest that answers. You choose which countries and groups it may use in **Settings › Automatic switching**.
-- **A way around for a single server.** When a server you added doesn't connect, send it through WARP or another server. Pick **Entry server** in its menu.
-- **Ready when UDP stops working.** TunRay notices when a network stops letting UDP through and tries your TCP servers first.
-- **Shorter waits for tests.** Servers that don't answer no longer hold up the ones that do, and several groups can be tested at the same time.
-- **Android app (beta).** A map shows your servers by country, with the delay of the fastest one in each. It has WARP with a country choice, delay and speed tests, decoys and rules for each app.
-- **Linux and Mac apps (beta).** The same window and engine as on Windows, with VPN mode, the kill switch, WARP and OpenVPN.
-- **WARP looks after itself.** TunRay remembers what got through on each network, and looks for another way when WARP stops working. If your network blocks the request for WARP keys, it goes through one of your own working servers.
-- **A new look on Windows, Linux and Mac.** Settings is on one page, servers you added can go into groups of your own, and you can select several at once.
-- **See what a server is good for.** **Check services** opens Telegram, YouTube, Instagram and ChatGPT through it, and **Test speed of working** measures every working server in a group.
+The Android app puts your servers on a map and shows the delay of the fastest one in each country. Tap once to connect. Speed tests, WARP and rules for each app are there too.
 
-The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
+<p align="center"><img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/release-android.webp" alt="Two Android screens with sample data: a server list sorted by delay, and a map with the connection to Frankfurt." width="900"></p>
+
+## Reach servers your network blocks
+
+Some networks block a server by its name. When a test fails, TunRay tries again with a decoy: the filter first sees a site it allows, and your real connection follows. Servers that connect this way get a **decoy** tag.
+
+<p align="center"><img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/release-decoy.webp" alt="How a decoy works. First a decoy names a site the filter allows and never reaches the server. Then your connection passes the filter and reaches your server." width="900"></p>
+
+The method comes from patterniha and parsa222 (Decoy222 in PattN).
+
+## A new look on your computer
+
+Windows, Linux and Mac share the same redesigned app. Settings is on one page, your own servers can go into groups, and you can select several at once.
+
+<p align="center"><img src="https://raw.githubusercontent.com/Mahan-Imanian/tunray/main/docs/assets/release-desktop.webp" alt="The redesigned desktop app with sample data: the server list in dark and the overview in light." width="900"></p>
+
+## Also new
+
+- **Finds another server for you.** When yours stops answering, TunRay tests its whole group and moves to the fastest one that works. You choose which countries and groups it may use.
+- **Comes back by itself.** After a drop or a crash, TunRay keeps trying to reconnect for up to 30 minutes. With the kill switch on, traffic stays blocked meanwhile.
+- **Spots servers that stall.** Every test also moves a little data, so a server that answers and then stops is marked as failed.
+- **Another way to a single server.** Send it through WARP or one of your other servers with **Entry server** in its menu.
+- **Handles blocked UDP.** When a network stops letting UDP through, TunRay tries your TCP servers first.
+- **Shows what a server is good for.** Check Telegram, YouTube, Instagram and ChatGPT through it, or test the download speed of every working server in a group.
+- **Faster tests.** Servers that don't answer no longer hold up the rest.
+
+See the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md) for everything.
 
 ## First start
 
