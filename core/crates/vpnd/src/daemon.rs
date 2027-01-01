@@ -2001,7 +2001,7 @@ impl Daemon {
             home_country: self.home_country(inner),
             best: self.first_pick(inner, &judge),
             no_udp: inner.udp_gone(),
-            only_udp: inner.udp_gone() && inner.profiles.iter().all(|p| udp::needs_udp(&inner.with_entry(p))),
+            only_udp: inner.udp_gone() && inner.profiles.iter().all(|p| udp::needs_udp(&inner.ready(p))),
             warp_country: inner.warp_country().map(String::from),
             testing: inner.testing.as_ref().map(|t| TestingView {
                 kind: t.kind.clone(),

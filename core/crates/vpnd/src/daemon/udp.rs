@@ -45,7 +45,7 @@ impl Inner {
 
     /// Keeps what a test or a connection showed about a server, unless the network is to blame.
     pub(super) fn learned(&mut self, id: &str, seen: Seen) {
-        let udp = self.profiles.iter().any(|p| p.id == id && needs_udp(&self.with_entry(p)));
+        let udp = self.profiles.iter().any(|p| p.id == id && needs_udp(&self.ready(p)));
         if udp && seen == Seen::Worked {
             self.udp = Udp::default();
         } else if udp {
@@ -110,6 +110,12 @@ mod tests {
         let mut list = vec![a.clone(), tcp.clone(), b.clone()];
         inner.by_way(&mut list);
         assert_eq!(list[0].id, tcp.id);
+
+        // Through an entry over TCP it says nothing about UDP.
+        vpn_core::chain::set_own(&mut inner.profiles[0], Some(&vpn_core::chain::Own { id: tcp.id.clone(), always: false }));
+        inner.results.get_mut(&a.id).unwrap().split = Some(vpn_core::antifilter::Step::Entry);
+        inner.learned(&a.id, Seen::Worked);
+        assert!(inner.udp_gone());
 
         inner.learned(&c.id, Seen::Worked);
         assert!(!inner.udp_gone(), "one that works over UDP ends it");

@@ -62,7 +62,7 @@ impl Inner {
         // Out of a thousand, so it can be sorted on.
         list.sort_by_key(|p| {
             let (ok, all) = seen.get(&way(p)).copied().unwrap_or_default();
-            (asked(p), gone && needs_udp(p), std::cmp::Reverse((ok + 1) * 1000 / (all + 2)))
+            (asked(p), gone && needs_udp(&self.ready(p)), std::cmp::Reverse((ok + 1) * 1000 / (all + 2)))
         });
     }
 }
@@ -74,7 +74,7 @@ impl Daemon {
         let gone = inner.udp_gone();
         let fits = |p: &&Profile| judge.likely(p) && !matches!(p.protocol, vpn_core::model::Protocol::OpenVpn { .. });
         if let Some((_, p)) =
-            inner.profiles.iter().filter_map(|p| Some((inner.results.get(&p.id)?.cost()?, p))).filter(|(_, p)| fits(p)).min_by_key(|(cost, p)| (asked(p), gone && needs_udp(p), *cost))
+            inner.profiles.iter().filter_map(|p| Some((inner.results.get(&p.id)?.cost()?, p))).filter(|(_, p)| fits(p)).min_by_key(|(cost, p)| (asked(p), gone && needs_udp(&inner.ready(p)), *cost))
         {
             return Some(p.id.clone());
         }
@@ -82,7 +82,7 @@ impl Daemon {
         inner.by_way(&mut list);
         let nets = self.net_results.lock().unwrap_or_else(|e| e.into_inner());
         let elsewhere = |id: &str| nets.saved.values().filter(|k| k.results.get(id).is_some_and(|r| r.cost().is_some())).count();
-        list.sort_by_key(|p| (asked(p), gone && needs_udp(p), std::cmp::Reverse(elsewhere(&p.id))));
+        list.sort_by_key(|p| (asked(p), gone && needs_udp(&inner.ready(p)), std::cmp::Reverse(elsewhere(&p.id))));
         list.first().map(|p| p.id.clone())
     }
 }
