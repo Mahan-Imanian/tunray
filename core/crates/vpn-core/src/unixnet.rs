@@ -157,6 +157,68 @@ fn netstat_default(table: &str) -> Option<(String, Option<Ipv4Addr>)> {
     })
 }
 
+/// The resolvers the network gave the way out, as numbers. Empty when they can't be read. TunRay's own, set while VPN
+/// mode runs, belong to its adapter and aren't among them.
+#[cfg(target_os = "linux")]
+pub fn network_resolvers() -> Vec<IpAddr> {
+    let Some((name, _)) = default_route() else { return Vec::new() };
+    if let Some(t) = output("resolvectl", &["dns", &name]) {
+        let found = link_resolvers(&t);
+        if !found.is_empty() {
+            return found;
+        }
+    }
+    let found = output("nmcli", &["-g", "IP4.DNS,IP6.DNS", "device", "show", &name]).map(|t| nm_resolvers(&t)).unwrap_or_default();
+    if !found.is_empty() {
+        return found;
+    }
+    // One file for all adapters, which may name TunRay's or another VPN's resolver.
+    if adapters().unwrap_or_default().iter().any(|a| a.up && (crate::netenv::is_own(&a.name) || crate::netenv::is_tunnel(a))) {
+        return Vec::new();
+    }
+    file_resolvers(&std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default())
+}
+
+#[cfg(target_os = "macos")]
+pub fn network_resolvers() -> Vec<IpAddr> {
+    let Some((name, _)) = default_route() else { return Vec::new() };
+    output("/usr/sbin/scutil", &["--dns"]).map(|t| scoped_resolvers(&t, &name)).unwrap_or_default()
+}
+
+/// A resolver another program can ask too: not this computer's own, and not one that needs an adapter's name.
+fn usable(text: &str) -> Option<IpAddr> {
+    let ip: IpAddr = text.trim().parse().ok()?;
+    let local = matches!(ip, IpAddr::V6(v6) if v6.is_unicast_link_local());
+    (!ip.is_loopback() && !ip.is_unspecified() && !local).then_some(ip)
+}
+
+/// Reads `resolvectl dns eth0`: `Link 2 (eth0): 192.0.2.1 192.0.2.2#name`.
+#[cfg(any(target_os = "linux", test))]
+fn link_resolvers(text: &str) -> Vec<IpAddr> {
+    let Some((_, list)) = text.split_once("): ") else { return Vec::new() };
+    list.split_whitespace().filter_map(|w| usable(w.split('#').next()?)).collect()
+}
+
+/// Reads `nmcli -g IP4.DNS,IP6.DNS`: addresses with ` | ` between them, colons escaped.
+#[cfg(any(target_os = "linux", test))]
+fn nm_resolvers(text: &str) -> Vec<IpAddr> {
+    text.lines().flat_map(|l| l.split('|')).filter_map(|w| usable(&w.replace('\\', ""))).collect()
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn file_resolvers(text: &str) -> Vec<IpAddr> {
+    text.lines().filter_map(|l| usable(l.trim().strip_prefix("nameserver")?)).collect()
+}
+
+/// Reads `scutil --dns`: the resolvers of `name` in the list for each adapter, which comes after the shared one.
+#[cfg(any(target_os = "macos", test))]
+fn scoped_resolvers(text: &str, name: &str) -> Vec<IpAddr> {
+    let Some((_, scoped)) = text.split_once("(for scoped queries)") else { return Vec::new() };
+    let on = format!("({name})");
+    let of = |block: &str| -> Vec<IpAddr> { block.lines().filter(|l| l.trim_start().starts_with("nameserver[")).filter_map(|l| usable(l.split_once(" : ")?.1)).collect() };
+    scoped.split("resolver #").find(|b| b.lines().any(|l| l.trim_start().starts_with("if_index") && l.trim_end().ends_with(&on))).map(of).unwrap_or_default()
+}
+
 /// The interface index the system would send `dest` through, or None without a route. Nothing is sent.
 pub fn route_index(dest: IpAddr) -> anyhow::Result<Option<u64>> {
     let any: IpAddr = if dest.is_ipv4() { Ipv4Addr::UNSPECIFIED.into() } else { Ipv6Addr::UNSPECIFIED.into() };
@@ -398,5 +460,17 @@ mod tests {
         let lo = adapters().unwrap().into_iter().find(|a| a.name == "lo").unwrap();
         assert!(lo.ipv4.contains(&(Ipv4Addr::LOCALHOST, 8)));
         assert_eq!(route_index(Ipv4Addr::LOCALHOST.into()).unwrap(), Some(lo.luid));
+    }
+
+    #[test]
+    fn a_networks_resolvers_are_read_from_each_tool() {
+        let ips = |l: &[&str]| l.iter().map(|t| t.parse().unwrap()).collect::<Vec<IpAddr>>();
+        assert_eq!(link_resolvers("Link 2 (enp0s3): 192.0.2.1 198.51.100.1#dns.example 2001:db8::3 fe80::1%2 127.0.0.1\n"), ips(&["192.0.2.1", "198.51.100.1", "2001:db8::3"]));
+        assert!(link_resolvers("Link 43 (up0):\n").is_empty());
+        assert_eq!(nm_resolvers("192.0.2.1 | 192.0.2.2\n2001\\:db8\\:\\:3\n"), ips(&["192.0.2.1", "192.0.2.2", "2001:db8::3"]));
+        assert_eq!(file_resolvers("# made by hand\nnameserver 127.0.0.53\nnameserver 192.0.2.1\nsearch lan\n"), ips(&["192.0.2.1"]));
+        let mac = "DNS configuration\n\nresolver #1\n  nameserver[0] : 1.1.1.1\n  if_index : 20 (utun1989)\n\nDNS configuration (for scoped queries)\n\nresolver #1\n  nameserver[0] : 192.0.2.1\n  nameserver[1] : fe80::1%en0\n  if_index : 6 (en0)\n  flags    : Scoped, Request A records\n\nresolver #2\n  nameserver[0] : 1.1.1.1\n  if_index : 20 (utun1989)\n";
+        assert_eq!(scoped_resolvers(mac, "en0"), ips(&["192.0.2.1"]));
+        assert!(scoped_resolvers(mac, "en1").is_empty());
     }
 }
