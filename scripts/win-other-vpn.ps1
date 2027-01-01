@@ -32,6 +32,7 @@ function Get-Dumps { @(Get-ChildItem "$env:SystemRoot\Minidump\*.dmp", "$env:Sys
 $id = 0
 $next = $null
 $notices = [Collections.Generic.List[object]]::new()
+$showLog = $false
 function Read-Engine([int]$ms) {
   if (-not $script:next) { $script:next = $script:reader.ReadLineAsync() }
   if (-not $script:next.Wait($ms)) { return }
@@ -41,6 +42,10 @@ function Read-Engine([int]$ms) {
   $m = $line | ConvertFrom-Json
   if ($m.event) { $m = $m.event }
   if ($m.type -eq 'notice') { $script:notices.Add($m) }
+  # Xray's own lines name every connection, so only its problems are shown.
+  if ($script:showLog -and $m.type -eq 'log' -and ($m.entry.source -ne 'xray' -or $m.entry.level -ne 'info')) {
+    Write-Host "$(Get-Date -Format HH:mm:ss)   log: $($m.entry.level) | $($m.entry.source) | $($m.entry.line)"
+  }
   $m
 }
 function Send-Request([hashtable]$req, [int]$seconds = 30) {
@@ -65,16 +70,19 @@ function Wait-Reading([int]$seconds) {
   while ((Get-Date) -lt $end) { Read-Engine 500 | Out-Null }
 }
 function Get-Kinds { @($script:notices | ForEach-Object kind | Where-Object { $_ -in 'gave_way', 'other_vpn_blocked' }) -join ',' }
-function Connect-TunRay([bool]$killSwitch) {
+function Set-KillSwitch([bool]$on) {
   $s = (Send-Request @{ type = 'get_settings' }).data
-  # The test server looks names up through Windows, which the kill switch blocks until VPN mode is on.
-  $s.kill_switch = $false
-  Confirm-That (Send-Request @{ type = 'set_settings'; settings = $s } 60).ok 'the kill switch is off'
+  $s.kill_switch = $on
+  (Send-Request @{ type = 'set_settings'; settings = $s } 60).ok
+}
+# With $before the kill switch is on before TunRay connects, otherwise it's turned on while TunRay is connected.
+function Connect-TunRay([bool]$killSwitch, [bool]$before = $false) {
+  $first = $killSwitch -and $before
+  Confirm-That (Set-KillSwitch $first) "the kill switch is $(if ($first) { 'on' } else { 'off' }) before connecting"
   Confirm-That (Send-Request @{ type = 'connect'; id = $script:target } 60).ok 'connecting starts'
   Confirm-That (Wait-Phase 'on' 60) 'VPN mode connects'
-  if ($killSwitch) {
-    $s.kill_switch = $true
-    Confirm-That (Send-Request @{ type = 'set_settings'; settings = $s } 60).ok 'the kill switch turns on'
+  if ($killSwitch -and -not $before) {
+    Confirm-That (Set-KillSwitch $true) 'the kill switch turns on'
     Confirm-That (Wait-Phase 'on' 60) 'VPN mode is on with the kill switch'
   }
   Start-Sleep 3
@@ -121,29 +129,122 @@ function Write-State([datetime]$from) {
   $c = (Send-Request @{ type = 'get_state' }).data.conn
   Write-Host "$(Get-Date -Format HH:mm:ss) $([int]((Get-Date) - $from).TotalSeconds) s: TunRay $($c.phase), says blocked $($c.blocked), block filters $(Get-Filters)"
   foreach ($n in $script:notices) { Write-Host "  notice: $($n.kind) | $($n.title) | $($n.detail)" }
-  foreach ($n in $script:notices) { $script:seen.Add([string]$n.kind) }
+  foreach ($n in $script:notices) { $script:seen.Add([string]$n.kind); $script:titles.Add([string]$n.title) }
   $script:notices.Clear()
   $c
 }
-# Connects with the kill switch on, waits until WireGuard counts as new, and lets it block all else for 90 s.
-function Start-Blocking {
-  Connect-TunRay $true
-  Write-Host "block filters before WireGuard: $(Get-Filters)"
+# Windows takes the 0.0.0.0/0 route with the lowest sum.
+function Write-Metrics {
+  foreach ($r in Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue) {
+    Write-Host "  0.0.0.0/0 on $($r.InterfaceAlias): route $($r.RouteMetric) + adapter $($r.InterfaceMetric) = $($r.RouteMetric + $r.InterfaceMetric)"
+  }
+}
+# Connects with the kill switch on, waits until WireGuard counts as new, and lets it block all else for a while.
+# A GitHub machine that is cut off for much longer than 40 s may be given up on.
+function Start-Blocking([bool]$before, [int]$seconds) {
+  Connect-TunRay $true $before
+  $filters = Get-Filters
+  Write-Host "block filters before WireGuard: $filters"
+  Write-Result ($filters -gt 0) 'the block is in place before WireGuard'
   Wait-Reading 65
   $script:notices.Clear()
   $script:seen.Clear()
+  $script:titles.Clear()
+  $script:showLog = $true
   $from = Get-Date
   Confirm-That (Start-WireGuard '0.0.0.0/0') 'WireGuard is up with 0.0.0.0/0'
   $open = 0
-  while (((Get-Date) - $from).TotalSeconds -lt 90) {
-    $null = Write-State $from
+  $off = 0
+  $blocked = 0
+  while (((Get-Date) - $from).TotalSeconds -lt $seconds) {
+    $c = Write-State $from
+    if ($c.phase -eq 'off') { $off++ }
+    if ($c.blocked) { $blocked++ }
     if ((Get-Filters) -eq 0) { $open++ }
-    Wait-Reading 5
+    if (-not $script:metrics) { Write-Metrics; $script:metrics = $true }
+    Wait-Reading 3
   }
   Write-Result ($script:seen -contains 'other_vpn_blocked') 'the warning about the other VPN came'
   Write-Result ($open -eq 0) "the block was in place at every look ($open without it)"
+  Write-Result ($off -eq 0 -and $blocked -eq 0) "TunRay stayed on ($off looks off, $blocked that say traffic is blocked)"
+  Write-Result ($script:seen -notcontains 'vpn_retrying' -and $script:titles -notcontains 'Reconnected') 'TunRay said neither that it is off nor that it reconnected'
+}
+# WireGuard goes off, and TunRay is left alone.
+function Test-LeftAlone([bool]$before) {
+  Start-Blocking $before 40
+  Write-Result (Stop-WireGuard) 'WireGuard turns off'
+  $from = Get-Date
+  $back = $null
+  $off = 0
+  $open = 0
+  while ($null -eq $back -and ((Get-Date) - $from).TotalSeconds -lt 30) {
+    $c = Write-State $from
+    if ($c.phase -eq 'off') { $off++ }
+    if ((Get-Filters) -eq 0) { $open++ }
+    if ($c.phase -eq 'on' -and (Test-Web)) { $back = [int]((Get-Date) - $from).TotalSeconds } else { Wait-Reading 3 }
+  }
+  Write-Result ($null -ne $back) "the internet works through TunRay again (after $back s)"
+  Write-Result ($off -eq 0 -and $open -eq 0) "TunRay never went off and kept its block ($off looks off, $open without the block)"
+}
+# The user disconnects TunRay while WireGuard is on.
+function Test-Disconnect([bool]$before) {
+  Start-Blocking $before 28
+  $from = Get-Date
+  Write-Result (Send-Request @{ type = 'disconnect' } 60).ok 'TunRay takes the disconnect'
+  Wait-Reading 8
+  $c = Write-State $from
+  $filters = Get-Filters
+  Write-Result ($c.phase -eq 'off' -and -not $c.blocked -and $filters -eq 0) "TunRay is off and its block is gone (TunRay $($c.phase), says blocked $($c.blocked), $filters block filters)"
+  Write-Result (Test-WireGuard) 'WireGuard stays on'
+  Write-Result (Stop-WireGuard) 'WireGuard turns off'
+  Write-Result (Wait-Web 60) 'the internet works once both are off'
+  Write-Result ((Get-Phase) -eq 'off') 'TunRay stays off'
+}
+# The user turns the kill switch off in Settings while WireGuard is on, so TunRay gives way to it.
+function Test-SwitchOff([bool]$before) {
+  Start-Blocking $before 28
+  $from = Get-Date
+  Write-Result (Set-KillSwitch $false) 'TunRay takes the setting'
+  while (((Get-Date) - $from).TotalSeconds -lt 12) {
+    $c = Write-State $from
+    Wait-Reading 2
+  }
+  $c = Write-State $from
+  $filters = Get-Filters
+  $told = @($script:seen | Where-Object { $_ -eq 'gave_way' }).Count
+  Write-Result ($filters -eq 0 -and -not $c.blocked) "the block is gone ($filters block filters, says blocked $($c.blocked))"
+  Write-Result ($c.phase -eq 'off' -and $told -eq 1) "TunRay gave way and said so once (TunRay $($c.phase), said $told times)"
+  Write-Result (Test-WireGuard) 'WireGuard stays on'
+  Write-Result (Stop-WireGuard) 'WireGuard turns off'
+  Write-Result (Wait-Web 60) 'the internet works once WireGuard is off'
+  Write-Result ((Get-Phase) -eq 'off') 'TunRay stays off'
+}
+function Test-WireGuard { [bool](Get-NetAdapter -Name $tunnel -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up') }
+function Wait-Web([int]$seconds) {
+  $from = Get-Date
+  do {
+    if (Test-Web) {
+      Write-Host "the internet works after $([int]((Get-Date) - $from).TotalSeconds) s"
+      return $true
+    }
+    Wait-Reading 2
+  } while (((Get-Date) - $from).TotalSeconds -lt $seconds)
+  $false
+}
+# One case that can't go on doesn't keep the others from running.
+function Invoke-Case([string]$name, [scriptblock]$case, [bool]$before) {
+  Write-Host "$name, kill switch turned on $(if ($before) { 'before connecting' } else { 'while connected' })"
+  try { & $case $before } catch { Write-Result $false "$name stopped: $_" }
+  $script:showLog = $false
+  Stop-WireGuard | Out-Null
+  Send-Request @{ type = 'disconnect' } 60 | Out-Null
+  Confirm-That (Wait-Phase 'off' 30) 'VPN mode is off'
+  # GitHub hears from the machine again before the next case.
+  Wait-Reading 30
 }
 $seen = [Collections.Generic.List[string]]::new()
+$titles = [Collections.Generic.List[string]]::new()
+$metrics = $false
 
 $boot = Get-Boot
 $crashes = Get-Crashes
@@ -152,7 +253,7 @@ Write-Host "Windows $([Environment]::OSVersion.Version), started $($boot.ToStrin
 
 # Undoes the network changes when this script hangs, so the runner can still report.
 @"
-Start-Sleep $(if ($Only -eq 'block') { 960 } else { 1680 })
+Start-Sleep $(if ($Only -eq 'block') { 1740 } else { 1680 })
 if (Test-Path '$work\done') { exit }
 & '$wg\wireguard.exe' /uninstalltunnelservice $tunnel
 Stop-Process -Name tunrayd, xray -Force -ErrorAction SilentlyContinue
@@ -185,14 +286,16 @@ try {
   do { Start-Sleep 1; $service = (Send-Request @{ type = 'get_state' }).data.conn.vpn_service } while ($service -ne 'ready' -and (Get-Date) -lt $end)
   Confirm-That ($service -eq 'ready') "the engine finds the service ($service)"
 
-  # A server on this machine, as in win-check.ps1. Its own traffic leaves on the real adapter.
+  # A server on this machine, as in win-check.ps1. Its own traffic leaves on the real adapter. It asks DNS itself,
+  # because the kill switch lets TunRay's Xray through but not Windows' own lookups.
   $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1
   $own = (Get-NetIPAddress -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv4)[0].IPAddress
   $uuid = [guid]::NewGuid().ToString()
   @{
     log = @{ loglevel = 'warning' }
+    dns = @{ servers = @('1.1.1.1', '8.8.8.8'); queryStrategy = 'UseIPv4' }
     inbounds = @(@{ listen = $own; port = 24443; protocol = 'vless'; settings = @{ clients = @(@{ id = $uuid }); decryption = 'none' } })
-    outbounds = @(@{ protocol = 'freedom'; streamSettings = @{ sockopt = @{ interface = $route.InterfaceAlias } } })
+    outbounds = @(@{ protocol = 'freedom'; streamSettings = @{ sockopt = @{ interface = $route.InterfaceAlias; domainStrategy = 'UseIPv4' } } })
   } | ConvertTo-Json -Depth 10 | Set-Content "$work\server.json"
   $xray = (Get-ChildItem "$app\cores\*\xray.exe")[0].FullName
   $server = Start-Process $xray "run -c `"$work\server.json`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\server.out"
@@ -205,33 +308,11 @@ try {
   # With 0.0.0.0/0 WireGuard blocks all other traffic itself, so these rounds use the two halves.
   $all = '0.0.0.0/1, 128.0.0.0/1'
   if ($Only -eq 'block') {
-    Write-Host 'Case a: WireGuard goes off, and TunRay is left alone'
-    Start-Blocking
-    Write-Result (Stop-WireGuard) 'WireGuard turns off'
-    $from = Get-Date
-    $back = $null
-    while (-not $back -and ((Get-Date) - $from).TotalSeconds -lt 180) {
-      $c = Write-State $from
-      if ($c.phase -eq 'on' -and (Test-Web)) { $back = [int]((Get-Date) - $from).TotalSeconds } else { Wait-Reading 3 }
+    foreach ($before in $false, $true) {
+      Invoke-Case 'Case a: WireGuard goes off and TunRay is left alone' ${function:Test-LeftAlone} $before
+      Invoke-Case 'Case b: the user disconnects TunRay while WireGuard is on' ${function:Test-Disconnect} $before
     }
-    Write-Result ($null -ne $back) "TunRay connects again by itself and the internet works (after $back s)"
-    Send-Request @{ type = 'disconnect' } 60 | Out-Null
-    Confirm-That (Wait-Phase 'off' 30) 'VPN mode is off'
-
-    Write-Host 'Case b: the user disconnects TunRay while WireGuard is on'
-    Start-Blocking
-    $from = Get-Date
-    Write-Result (Send-Request @{ type = 'disconnect' } 60).ok 'TunRay takes the disconnect'
-    Wait-Reading 8
-    $c = Write-State $from
-    Write-Result ($c.phase -eq 'off' -and -not $c.blocked -and (Get-Filters) -eq 0) "TunRay is off and its block is gone (TunRay $($c.phase), says blocked $($c.blocked))"
-    $up = [bool](Get-NetAdapter -Name $tunnel -ErrorAction SilentlyContinue | Where-Object Status -eq 'Up')
-    Write-Result $up 'WireGuard stays on'
-    Write-Result (Stop-WireGuard) 'WireGuard turns off'
-    $from = Get-Date
-    do { $web = Test-Web; if (-not $web) { Wait-Reading 2 } } while (-not $web -and ((Get-Date) - $from).TotalSeconds -lt 60)
-    Write-Result $web "the internet works once both are off (after $([int]((Get-Date) - $from).TotalSeconds) s)"
-    Write-Result ((Get-Phase) -eq 'off') 'TunRay stays off'
+    Invoke-Case 'Case c: the kill switch goes off in Settings while WireGuard is on' ${function:Test-SwitchOff} $true
   } else {
     Connect-TunRay $true
     Wait-Reading 65
