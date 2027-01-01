@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
     /** Only when the phone has already allowed TunRay as its VPN, since a question right at the start would come out of nowhere. */
     private suspend fun connectOnOpen() {
         val how = Prefs.onOpen.value
-        if (how == OnOpen.Nothing || Tunnel.permission(this) != null) return
+        if (how == OnOpen.Nothing || Tunnel.other(this) || Tunnel.permission(this) != null) return
         Engine.ready.first { it }
         if (Engine.state.value.servers.isEmpty() || Tunnel.status.value != Status.Off) return
         if (how == OnOpen.Fastest) model.use(Pick()) else model.connect()
@@ -189,6 +189,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         shown.value = true
         Notify.clearFailed(this)
+        Tunnel.missed?.let(model::hear)
+        Tunnel.missed = null
         Notify.clearUpdate(this)
         Updates.opened(applicationContext)
     }

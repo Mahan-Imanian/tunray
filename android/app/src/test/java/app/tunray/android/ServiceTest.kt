@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.tunray.android.engine.Bridge
 import app.tunray.android.engine.Conn
 import app.tunray.android.engine.Engine
+import app.tunray.android.engine.Health
 import app.tunray.android.engine.Outcome
 import app.tunray.android.engine.Phase
 import app.tunray.android.engine.Server
@@ -62,6 +63,8 @@ private class FakeEngine : Bridge {
     /** Keeps the answers to these back until [release]. */
     val slow = mutableSetOf<String>()
     var tun: Int? = null
+    /** Whether anything on the internet answers. An engine that can't tell says nothing. */
+    var internet: Boolean? = null
     private val kept = mutableListOf<Long>()
 
     override fun send(line: String) {
@@ -76,7 +79,7 @@ private class FakeEngine : Bridge {
             "cancel_test" -> Engine.state.value = Engine.state.value.copy(testing = null)
         }
         val id = message.getValue("id").jsonPrimitive.content.toLong()
-        if (type in slow) kept += id else reply(id)
+        if (type in slow) kept += id else if (type == "check_internet" && internet != null) Engine.receive("""{"id":$id,"ok":true,"data":{"answers":$internet}}""") else reply(id)
     }
 
     private fun test(ids: Set<String>) {
@@ -133,6 +136,8 @@ class ServiceTest {
         NetworkWatch.link.value = Link.Wifi
         Engine.state.value = Snapshot(servers = listOf(server("1"), server("2")))
         Tunnel.held.value = false
+        Tunnel.waiting.value = false
+        Tunnel.missed = null
         Tunnel.choosing.value = false
         Tunnel.left.value = false
         Tunnel.watch(context, scope)
@@ -445,6 +450,140 @@ class ServiceTest {
         pass(2_000)
         assertEquals(Status.Off, Tunnel.status.value)
         assertNull(engine.tun)
+    }
+
+    private fun notes() = shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).allNotifications.map { shadowOf(it).contentTitle.toString() }
+
+    /** A shutdown in the middle of a connection to server 1. */
+    private fun shutdown() {
+        drop(server("1"))
+        engine.internet = false
+        pass(20_000)
+        assertEquals(Status.Waiting, Tunnel.status.value)
+        assertNull("apps aren't held", engine.tun)
+    }
+
+    @Test
+    fun `in a shutdown it looks for 15 minutes and then stops`() {
+        shutdown()
+        val tries = engine.asked.count { it == "connect" }
+        pass(13 * 60_000)
+        assertEquals(Status.Waiting, Tunnel.status.value)
+        assertEquals("only the cheap check runs", tries, engine.asked.count { it == "connect" })
+        val looks = engine.asked.count { it == "check_internet" }
+        assertTrue("$looks looks", looks in 12..20)
+        pass(3 * 60_000)
+        assertEquals(Status.Off, Tunnel.status.value)
+        assertTrue("TunRay stopped trying" in notes())
+        val asked = engine.asked.size
+        engine.internet = true
+        pass(3_600_000)
+        assertEquals("it doesn't start again by itself", asked, engine.asked.size)
+    }
+
+    @Test
+    fun `it reconnects after a shutdown and says so once`() {
+        shutdown()
+        pass(300_000)
+        engine.internet = true
+        engine.works = true
+        pass(62_000)
+        assertEquals(Status.On, Tunnel.status.value)
+        assertNotNull(engine.tun)
+        assertEquals(1, notes().count { it == "TunRay reconnected" })
+    }
+
+    @Test
+    fun `without notifications the app says it when it opens`() {
+        shadowOf(context.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(false)
+        shutdown()
+        engine.internet = true
+        engine.works = true
+        pass(62_000)
+        assertEquals("TunRay reconnected", Tunnel.missed?.title)
+    }
+
+    @Test
+    fun `another network ends the wait at once`() {
+        shutdown()
+        pass(60_000)
+        engine.internet = true
+        engine.works = true
+        NetworkWatch.changes.value++
+        pass(100)
+        assertEquals(Status.On, Tunnel.status.value)
+    }
+
+    @Test
+    fun `disconnecting ends the wait`() {
+        shutdown()
+        disconnect()
+        pass(1_000)
+        val asked = engine.asked.size
+        engine.internet = true
+        engine.works = true
+        pass(20 * 60_000)
+        assertEquals(Status.Off, Tunnel.status.value)
+        assertEquals("nothing runs on", asked, engine.asked.size)
+        assertFalse(Prefs.wanted)
+    }
+
+    @Test
+    fun `time without a network doesn't count`() {
+        shutdown()
+        NetworkWatch.link.value = Link.None
+        pass(30 * 60_000)
+        assertEquals(Status.Waiting, Tunnel.status.value)
+        NetworkWatch.link.value = Link.Wifi
+        engine.internet = true
+        engine.works = true
+        pass(62_000)
+        assertEquals(Status.On, Tunnel.status.value)
+    }
+
+    /** The server stops answering while the engine keeps the connection. */
+    private fun silence() {
+        Engine.state.value = Snapshot(servers = listOf(server("1")))
+        connect()
+        Engine.state.value = Engine.state.value.copy(health = listOf(Health(1)))
+        pass(0)
+        assertEquals(Status.Reconnecting, Tunnel.status.value)
+    }
+
+    @Test
+    fun `a silent server is left after 15 minutes`() {
+        engine.internet = true
+        silence()
+        pass(14 * 60_000)
+        assertEquals(Status.Reconnecting, Tunnel.status.value)
+        assertNotNull(engine.tun)
+        pass(2 * 60_000)
+        assertEquals(Status.Off, Tunnel.status.value)
+        assertNull(engine.tun)
+    }
+
+    @Test
+    fun `a silent server is left early when nothing answers`() {
+        engine.internet = false
+        silence()
+        pass(100_000)
+        assertEquals(Status.Waiting, Tunnel.status.value)
+        assertNull(engine.tun)
+    }
+
+    @Test
+    fun `with blocking a silent server or a shutdown never lets traffic out`() {
+        Prefs.setHoldTraffic(true)
+        engine.internet = false
+        silence()
+        pass(60 * 60_000)
+        assertEquals(Status.Reconnecting, Tunnel.status.value)
+        assertNotNull(engine.tun)
+        engine.works = false
+        Engine.state.value = Engine.state.value.copy(conn = Conn(), health = emptyList())
+        pass(60 * 60_000)
+        assertEquals(Status.Blocked, Tunnel.status.value)
+        assertNotNull(engine.tun)
     }
 
     @Test

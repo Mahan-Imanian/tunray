@@ -15,6 +15,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.PendingIntentCompat
 import app.tunray.android.BuildConfig
 import app.tunray.android.I18n
 import app.tunray.android.R
@@ -31,6 +32,7 @@ object Notify {
     private const val UPDATE = 3
     private const val CHANNEL = "connection"
     private const val UPDATES = "updates"
+    private const val BACK = "back"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
@@ -39,7 +41,8 @@ object Notify {
             description = t("Shows while TunRay is connected.")
         }
         val updates = NotificationChannel(UPDATES, t("New versions"), NotificationManager.IMPORTANCE_LOW)
-        context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, updates))
+        val back = NotificationChannel(BACK, t("Reconnected"), NotificationManager.IMPORTANCE_HIGH).apply { description = t("Shows when TunRay got back online while you were away.") }
+        context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, updates, back))
     }
 
     fun updateReady(context: Context, version: String) =
@@ -64,21 +67,40 @@ object Notify {
 
     /** A connect that failed while nobody was looking at the app, such as after a restart. */
     @SuppressLint("MissingPermission")
-    fun failed(context: Context, why: String = t("Apps use your internet directly")) {
+    fun failed(context: Context, why: String = t("Apps use your internet directly"), title: String = t("TunRay couldn't connect"), again: Boolean = false) {
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_mark)
-            .setContentTitle(t("TunRay couldn't connect"))
+            .setContentTitle(title)
             .setContentText(why)
             .setStyle(NotificationCompat.BigTextStyle().bigText(why))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .apply { if (again) addAction(R.drawable.ic_power_mini, t("Connect"), PendingIntentCompat.getForegroundService(context, 5, Intent(context, TunRayVpnService::class.java).setAction(TunRayVpnService.CONNECT), 0, false)) }
             .build()
         // Without the permission Android drops it.
         runCatching { NotificationManagerCompat.from(context).notify(FAILED, notification) }
     }
 
     fun clearFailed(context: Context) = NotificationManagerCompat.from(context).cancel(FAILED)
+
+    fun allowed(context: Context) = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    /** Pops up once when a connection is back after nothing on the internet answered. */
+    @SuppressLint("MissingPermission")
+    fun back(context: Context, server: String) {
+        val notification = NotificationCompat.Builder(context, BACK)
+            .setSmallIcon(R.drawable.ic_mark)
+            .setColor(BRAND)
+            .setContentTitle(t("TunRay reconnected"))
+            .setContentText(server)
+            .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(FAILED, notification) }
+    }
 
     fun connection(context: Context, status: Status, s: Snapshot): Notification {
         val server = s.servers.firstOrNull { it.id == (s.conn.liveId ?: s.conn.targetId) }
@@ -92,6 +114,7 @@ object Notify {
             Status.On -> t("Connected")
             Status.Reconnecting -> t("Reconnecting")
             Status.Blocked -> t("Traffic is blocked")
+            Status.Waiting -> t("Nothing on the internet answers")
             Status.Connecting, Status.Off -> t("Connecting")
         }
         val where = server?.let { listOf(it.name, it.group).filter(String::isNotBlank).joinToString(" · ") }
@@ -100,6 +123,7 @@ object Notify {
         }
         val text = when {
             status == Status.Blocked -> t("TunRay keeps trying to reconnect. Disconnect to let traffic out.")
+            status == Status.Waiting -> if (Tunnel.guard.value == Guard.Strict) t("TunRay connects when something opens. Until then Android keeps apps off the internet.") else t("TunRay connects when something opens. Until then your traffic isn't protected.")
             where != null -> where
             NetworkWatch.link.value == Link.None -> t("Waiting for the internet to come back")
             else -> t("Finding the fastest server")
@@ -127,12 +151,12 @@ object Notify {
                     setUsesChronometer(true)
                     setWhen(s.conn.since)
                 }
-                if (status == Status.Blocked) addAction(R.drawable.ic_power_mini, t("Connect again"), service(2, TunRayVpnService.CONNECT))
+                if (status == Status.Blocked || status == Status.Waiting) addAction(R.drawable.ic_power_mini, t("Connect again"), service(2, TunRayVpnService.CONNECT))
                 addAction(
-                    NotificationCompat.Action.Builder(R.drawable.ic_x_mark, if (status == Status.Blocked) t("Let traffic out") else t("Disconnect"), service(1, TunRayVpnService.DISCONNECT))
+                    NotificationCompat.Action.Builder(R.drawable.ic_x_mark, if (status == Status.Blocked) t("Let traffic out") else if (status == Status.Waiting) t("Stop") else t("Disconnect"), service(1, TunRayVpnService.DISCONNECT))
                         .setAuthenticationRequired(true).build(),
                 )
-                if (status != Status.Blocked) addAction(R.drawable.ic_server_stack, t("Servers"), servers)
+                if (status != Status.Blocked && status != Status.Waiting) addAction(R.drawable.ic_server_stack, t("Servers"), servers)
             }
             .build()
     }

@@ -424,5 +424,18 @@
   "{n} addresses tried": "Проверено адресов: {n}",
   "Try another network": "Попробуйте другую сеть",
   "Scan": "Найти",
-  "By hand": "Вручную"
+  "By hand": "Вручную",
+  "Reconnected": "Подключено снова",
+  "Shows when TunRay got back online while you were away.": "Появляется, если TunRay подключился снова, пока вас не было.",
+  "TunRay reconnected": "TunRay снова подключён",
+  "TunRay stopped trying": "TunRay прекратил попытки",
+  "TunRay stays off": "TunRay остаётся выключенным",
+  "Another VPN is on. Open TunRay and connect there to switch.": "Включён другой VPN. Чтобы переключиться, откройте TunRay и подключитесь там.",
+  "Nothing on the internet answers": "В интернете ничего не отвечает",
+  "TunRay connects when something opens. Until then your traffic isn't protected.": "TunRay подключится, как только что-то откроется. До этого ваш трафик не защищён.",
+  "TunRay connects when something opens. Until then Android keeps apps off the internet.": "TunRay подключится, как только что-то откроется. До этого Android не пускает приложения в интернет.",
+  "Not protected": "Не защищено",
+  "Your server didn't answer for 15 minutes.": "Ваш сервер не отвечал 15 минут.",
+  "Nothing on the internet answered for 15 minutes.": "В интернете 15 минут ничего не отвечало.",
+  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "В интернете ничего не отвечает. Проверьте Wi-Fi или мобильные данные. Если они включены, возможно, интернет отключён там, где вы находитесь."
 }

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import app.tunray.android.BuildConfig
 import app.tunray.android.Prefs
+import app.tunray.android.t
 import java.io.File
 
 class BootReceiver : BroadcastReceiver() {
@@ -21,6 +22,8 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED -> Prefs.wanted
             else -> false
         }
-        if (due && Tunnel.permission(context) == null) Tunnel.connect(context)
+        if (!due) return
+        if (Tunnel.other(context)) Notify.failed(context, t("Another VPN is on. Open TunRay and connect there to switch."), t("TunRay stays off"))
+        else if (Tunnel.permission(context) == null) Tunnel.connect(context)
     }
 }

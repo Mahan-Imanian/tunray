@@ -235,7 +235,7 @@ private fun ServerList(model: AppModel, s: Snapshot, status: Status, pick: Pick,
     val within = groups.firstOrNull { it.name == only }
     val listed = within?.servers ?: s.servers
     val side = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-    val idle = status == Status.Off || status == Status.Blocked
+    val idle = status.idle
     // On top stands the server in use, or the fastest of what is shown.
     val lead = if (live != null) s.servers.firstOrNull { it.id == live } else listed.usable().byDelay().let { all -> all.firstOrNull { it.real?.ok == true } ?: all.firstOrNull() }
     val feel = rememberFeel()

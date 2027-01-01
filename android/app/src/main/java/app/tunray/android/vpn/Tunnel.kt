@@ -5,6 +5,8 @@ package app.tunray.android.vpn
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.util.Log
 import androidx.compose.runtime.snapshotFlow
@@ -14,6 +16,7 @@ import app.tunray.android.Pick
 import app.tunray.android.Prefs
 import app.tunray.android.Status
 import app.tunray.android.engine.Engine
+import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Sub
 import app.tunray.android.statusOf
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +35,11 @@ object Tunnel {
     /** A connect was asked for and the engine hasn't begun it: the service is starting, waiting or picking a server. */
     val choosing = MutableStateFlow(false)
 
+    /** Nothing on the internet answers, so the VPN is closed until something does. */
+    val waiting = MutableStateFlow(false)
+    /** What happened while nobody was looking and no notification could say so. The app says it once it's opened. */
+    var missed: Notice? = null
+
     /** The user disconnected, from anywhere, and hasn't connected since. */
     val left = MutableStateFlow(false)
 
@@ -44,8 +52,8 @@ object Tunnel {
 
     fun watch(context: Context, scope: CoroutineScope) {
         scope.launch {
-            combine(Engine.state, held, choosing) { s, held, choosing ->
-                statusOf(s.conn, s.health, held, choosing)
+            combine(Engine.state, held, choosing, waiting) { s, held, choosing, waiting ->
+                statusOf(s.conn, s.health, held, choosing, waiting)
             }.collect { current.value = it }
         }
         scope.launch { status.drop(1).collect { QuickTile.refresh(context) } }
@@ -74,6 +82,13 @@ object Tunnel {
 
     /** Null when Android already lets TunRay run a VPN, otherwise the screen that asks. */
     fun permission(context: Context): Intent? = VpnService.prepare(context)
+
+    /** Whether another app's VPN is on. Asking for [permission] already ends it, so only a tap on Connect may do that. */
+    fun other(context: Context): Boolean {
+        if (status.value != Status.Off) return false
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        return manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }
 
     fun connect(context: Context) {
         // Shown from the tap on, so the button already offers to cancel while the engine loads.

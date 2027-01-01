@@ -420,5 +420,18 @@
   "{n} addresses tried": "{n} آدرس امتحان شد",
   "Try another network": "شبکه دیگری را امتحان کنید",
   "Scan": "جستجو",
-  "By hand": "دستی"
+  "By hand": "دستی",
+  "Reconnected": "دوباره وصل شد",
+  "Shows when TunRay got back online while you were away.": "وقتی TunRay در نبود شما دوباره وصل شود نشان داده میشود.",
+  "TunRay reconnected": "TunRay دوباره وصل شد",
+  "TunRay stopped trying": "TunRay دیگر تلاش نمیکند",
+  "TunRay stays off": "TunRay خاموش میماند",
+  "Another VPN is on. Open TunRay and connect there to switch.": "یک VPN دیگر روشن است. برای جابجایی، TunRay را باز کنید و همانجا وصل شوید.",
+  "Nothing on the internet answers": "هیچ جای اینترنت پاسخ نمیدهد",
+  "TunRay connects when something opens. Until then your traffic isn't protected.": "به محض باز شدن راهی، TunRay وصل میشود. تا آن موقع ترافیک شما محافظت نمیشود.",
+  "TunRay connects when something opens. Until then Android keeps apps off the internet.": "به محض باز شدن راهی، TunRay وصل میشود. تا آن موقع اندروید اینترنت برنامه‌ها را بسته نگه میدارد.",
+  "Not protected": "محافظت نمیشود",
+  "Your server didn't answer for 15 minutes.": "سرور شما ۱۵ دقیقه پاسخ نداد.",
+  "Nothing on the internet answered for 15 minutes.": "۱۵ دقیقه هیچ جای اینترنت پاسخ نداد.",
+  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "هیچ جای اینترنت پاسخ نمیدهد. وای فای یا داده موبایل را بررسی کنید. اگر روشن هستند، شاید اینترنت در منطقه شما قطع باشد."
 }

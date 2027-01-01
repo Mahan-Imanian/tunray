@@ -135,6 +135,7 @@ import app.tunray.android.unbroken
 import app.tunray.android.usable
 import app.tunray.android.vpn.Link
 import app.tunray.android.vpn.NetworkWatch
+import app.tunray.android.vpn.Guard
 import app.tunray.android.vpn.Tunnel
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -192,7 +193,7 @@ fun HomeScreen(model: AppModel, wide: Boolean) {
 private class Focus(h: HomeState, pick: Pick) {
     val live = h.s.servers.firstOrNull { it.id == h.s.conn.liveId }
     private val target = h.s.servers.firstOrNull { it.id == h.s.conn.targetId }
-    val idle = h.status == Status.Off || h.status == Status.Blocked
+    val idle = h.status.idle
     val chosen = h.s.servers.firstOrNull { it.id == pick.server }
     val shown = if (idle) chosen else live ?: target ?: chosen
     val scope = if (pick.server == null) pick.group else ""
@@ -217,7 +218,7 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
         val top = room.calculateTopPadding()
         val bottom = room.calculateBottomPadding()
         val none = h.ready && h.s.servers.isEmpty() && h.status == Status.Off && h.broken == null
-        val failed = (h.status == Status.Off || h.status == Status.Blocked) && (model.problem != null || h.broken != null) || h.status == Status.Blocked
+        val failed = h.status.idle && (model.problem != null || h.broken != null) || h.status == Status.Blocked || h.status == Status.Waiting
         val bar = 56.dp
         val map = @Composable { modifier: Modifier, covered: Dp ->
             Box(modifier) {
@@ -320,7 +321,10 @@ private fun Foot(model: AppModel, h: HomeState, focus: Focus, pick: Pick, none: 
         h.broken != null -> Message(t("The engine behind the connection didn't start."), t("Try again, or restart TunRay if it keeps failing."), h.broken)
         h.status == Status.Off || h.status == Status.Blocked -> model.problem
         else -> null
-    } ?: if (h.status == Status.Blocked) Message(t("The connection ended"), t("Your apps are kept off the internet while TunRay tries again.")) else null
+    } ?: if (h.status == Status.Waiting) {
+        val strict = Tunnel.guard.collectAsState().value == Guard.Strict
+        Message(t("Nothing on the internet answers"), if (strict) t("TunRay connects when something opens. Until then Android keeps apps off the internet.") else t("TunRay connects when something opens. Until then your traffic isn't protected."))
+    } else if (h.status == Status.Blocked) Message(t("The connection ended"), t("Your apps are kept off the internet while TunRay tries again.")) else null
     val side = PaddingValues(start = room.calculateStartPadding(LocalLayoutDirection.current), end = room.calculateEndPadding(LocalLayoutDirection.current))
     Column(modifier.padding(top = room.calculateTopPadding(), bottom = room.calculateBottomPadding()), Arrangement.spacedBy(12.dp)) {
         val scroll = rememberScrollState()
@@ -451,6 +455,7 @@ fun statusName(status: Status) = when (status) {
     Status.On -> t("Connected")
     Status.Reconnecting -> t("Reconnecting")
     Status.Blocked -> t("Traffic is blocked")
+    Status.Waiting -> t("Not protected")
 }
 
 @Composable
@@ -472,7 +477,7 @@ private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message
     // Once a server is being connected to, who won the test is old news.
     val told = remember { booleanArrayOf(false) }
     if (h.race != null) told[0] = false else if (h.status == Status.Connecting) told[0] = true
-    val scan = h.s.warpScan?.takeIf { it.running && (h.status == Status.Off || h.status == Status.Blocked) && (!it.background || it.repair != null && problem != null) }
+    val scan = h.s.warpScan?.takeIf { it.running && h.status.idle && (!it.background || it.repair != null && problem != null) }
     val searched = remember { arrayOf(scan) }
     if (scan != null) searched[0] = scan
     val kind = when {
@@ -700,7 +705,7 @@ private fun MainRow(model: AppModel, h: HomeState, focus: Focus, modifier: Modif
         Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         CompositionLocalProvider(LocalContentColor provides ink) {
-            Glyph(if (filter) R.drawable.ic_funnel else if (h.status == Status.Connecting) R.drawable.ic_x_mark else if (h.status == Status.Blocked) R.drawable.ic_arrow_path else R.drawable.ic_power, Modifier.padding(start = 20.dp))
+            Glyph(if (filter) R.drawable.ic_funnel else if (h.status == Status.Connecting) R.drawable.ic_x_mark else if (h.status == Status.Blocked || h.status == Status.Waiting) R.drawable.ic_arrow_path else R.drawable.ic_power, Modifier.padding(start = 20.dp))
             Fit(if (filter) t("Get past the filter") else actionName(h.status), MaterialTheme.typography.titleLarge, Modifier.padding(end = 20.dp))
         }
     }
@@ -744,7 +749,8 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
             else if (canUpdate(s, pick)) Action(R.drawable.ic_arrow_path, if (model.updating) t("Updating…") else t("Update"), if (sub != null) t("Update {name}", "name" to iso(sub.name)) else t("Update your subscriptions"), !model.updating, model.updating) { model.updateAndConnect(sub?.id) }
             else test,
             servers, warp,
-            if (h.status == Status.Blocked) Action(R.drawable.ic_power, t("Disconnect"), t("Disconnect and let traffic out")) { model.onDisconnect() } else apps,
+            if (h.status == Status.Blocked) Action(R.drawable.ic_power, t("Disconnect"), t("Disconnect and let traffic out")) { model.onDisconnect() }
+            else if (h.status == Status.Waiting) Action(R.drawable.ic_x_mark, t("Stop")) { model.onDisconnect() } else apps,
         ) else listOf(
             test,
             Action(R.drawable.ic_speedometer, if (model.speedTesting) t("Testing…") else t("Speed test"), t("Test speed"), !busy && !model.speedTesting && testing == null, model.speedTesting) {
@@ -902,7 +908,7 @@ private fun Nearby(model: AppModel, h: HomeState, pick: Pick, modifier: Modifier
 
 fun actionName(status: Status) = when (status) {
     Status.Off -> t("Connect")
-    Status.Blocked -> t("Connect again")
+    Status.Blocked, Status.Waiting -> t("Connect again")
     Status.Connecting -> t("Cancel")
     Status.On, Status.Reconnecting -> t("Disconnect")
 }

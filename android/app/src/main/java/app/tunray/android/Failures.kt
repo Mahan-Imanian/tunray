@@ -20,7 +20,7 @@ fun explain(n: Notice): Message {
         else -> null
     }
     val network = when (n.diagnosis) {
-        "offline" -> t("Your internet is down. Check Wi-Fi or mobile data, then try again.")
+        "offline" -> t("Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.")
         "filtered" -> joined(t("This network only lets some sites through."), t("Use another server or network."))
         "name_blocked" -> t("This network probably blocks this server by its name. Try another server, or another network.")
         "server" -> t("Your internet works, so this server is blocked or offline. Try another server.")

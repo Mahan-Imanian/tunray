@@ -28,13 +28,20 @@ fun looksLikeSite(text: String) = rangeFits(text.trim()) && Regex("""^(https?://
 
 const val FRESH_MS = 10 * 60_000L
 
-enum class Status { Off, Connecting, On, Reconnecting, Blocked }
+enum class Status {
+    Off, Connecting, On, Reconnecting, Blocked,
+    /** Nothing on the internet answers. The VPN is closed and TunRay looks for a way out from time to time. */
+    Waiting;
+
+    /** Nothing is being connected right now. */
+    val idle get() = this == Off || this == Blocked || this == Waiting
+}
 
 /**
  * The engine keeps its phase on "on" while it looks for a server that answers, and reports each missed check as a
  * health point without a time.
  */
-fun statusOf(conn: Conn, health: List<Health>, held: Boolean, choosing: Boolean = false): Status = when (conn.phase) {
+fun statusOf(conn: Conn, health: List<Health>, held: Boolean, choosing: Boolean = false, waiting: Boolean = false): Status = if (waiting) Status.Waiting else when (conn.phase) {
     // Held traffic stays "blocked" while TunRay tries again by itself, until a server really answers.
     Phase.Off -> if (held) Status.Blocked else if (choosing) Status.Connecting else Status.Off
     Phase.Connecting -> if (conn.liveId != null) Status.Reconnecting else if (held) Status.Blocked else Status.Connecting
@@ -50,6 +57,25 @@ class Backoff(private val first: Long = 500, private val most: Long = 120_000) {
 
     fun reset() {
         tries = 0
+    }
+}
+
+/** How long TunRay looks for a way back before it stops: [limit] ms by [now], without the time the phone had no network. */
+class Patience(private val limit: Long, private val now: () -> Long) {
+    private var from: Long? = null
+
+    val left get() = from?.let { (limit - (now() - it)).coerceAtLeast(0) } ?: limit
+
+    fun begin() {
+        if (from == null) from = now()
+    }
+
+    fun skip(ms: Long) {
+        from = from?.plus(ms)
+    }
+
+    fun reset() {
+        from = null
     }
 }
 

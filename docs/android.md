@@ -237,10 +237,22 @@ When a connection that worked ends by itself, TunRay tries three more times, and
 starts counting again when the phone changes networks or once a connection has
 lasted 2 minutes. Each try tests the server's group first and then the other
 groups, as far as **Automatic switching** allows. With that off, only the same
-server is tried. If nothing connects, TunRay stays disconnected and says so, and
-traffic goes out directly again.
+server is tried. If the internet works and still no server connects, TunRay stays
+disconnected and says so, and traffic goes out directly again.
 
-TunRay doesn't reconnect when another VPN app takes over.
+**When nothing on the internet answers,** TunRay closes the VPN and keeps looking
+for up to 15 minutes, also in the background, and connects once something opens or
+the phone joins another network. **Your traffic isn't protected during that time,**
+and the notification says so. If TunRay reconnects while you're away, a notification
+pops up. After 15 minutes it stops, with a **Connect** button in the notification.
+Android can delay these looks while the screen is off.
+
+A connected server that stops answering is given 15 minutes too, and apps wait for
+it. After that TunRay disconnects.
+
+TunRay doesn't reconnect when another VPN app takes over. If another VPN is on when
+the phone starts or TunRay opens, TunRay leaves it on. Pressing **Connect** or the
+tile ends the other VPN, because Android runs one at a time.
 
 - **Block traffic if the connection ends** keeps the VPN open without a server.
   TunRay goes on trying, and apps get no internet until it's back or you

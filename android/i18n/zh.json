@@ -420,5 +420,18 @@
   "{n} addresses tried": "已尝试 {n} 个地址",
   "Try another network": "请换一个网络试试",
   "Scan": "扫描",
-  "By hand": "手动"
+  "By hand": "手动",
+  "Reconnected": "已重新连接",
+  "Shows when TunRay got back online while you were away.": "当 TunRay 在您离开期间重新连接时显示。",
+  "TunRay reconnected": "TunRay 已重新连接",
+  "TunRay stopped trying": "TunRay 已停止尝试",
+  "TunRay stays off": "TunRay 保持关闭",
+  "Another VPN is on. Open TunRay and connect there to switch.": "另一个 VPN 正在运行。要切换，请打开 TunRay 并在其中连接。",
+  "Nothing on the internet answers": "互联网上没有任何响应",
+  "TunRay connects when something opens. Until then your traffic isn't protected.": "一旦有线路可用，TunRay 就会连接。在此之前，您的流量不受保护。",
+  "TunRay connects when something opens. Until then Android keeps apps off the internet.": "一旦有线路可用，TunRay 就会连接。在此之前，Android 会阻止应用联网。",
+  "Not protected": "未受保护",
+  "Your server didn't answer for 15 minutes.": "您的服务器已有 15 分钟没有响应。",
+  "Nothing on the internet answered for 15 minutes.": "互联网已有 15 分钟没有任何响应。",
+  "Nothing on the internet answers. Check Wi-Fi or mobile data. If they're on, the internet may be down where you are.": "互联网上没有任何响应。请检查 Wi-Fi 或移动数据。如果它们已开启，您所在地区的互联网可能已中断。"
 }

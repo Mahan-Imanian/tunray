@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.snapshotFlow
@@ -19,6 +20,7 @@ import app.tunray.android.AppMode
 import app.tunray.android.Backoff
 import app.tunray.android.Choice
 import app.tunray.android.I18n
+import app.tunray.android.Patience
 import app.tunray.android.Pick
 import app.tunray.android.Prefs
 import app.tunray.android.choose
@@ -27,8 +29,12 @@ import app.tunray.android.engine.EngineError
 import app.tunray.android.engine.Notice
 import app.tunray.android.engine.Phase
 import app.tunray.android.engine.Server
+import app.tunray.android.engine.Snapshot
+import app.tunray.android.flagged
 import app.tunray.android.foundSo
 import app.tunray.android.inGroup
+import app.tunray.android.iso
+import app.tunray.android.joined
 import app.tunray.android.likelyFirst
 import app.tunray.android.t
 import app.tunray.android.ui.MainActivity
@@ -53,6 +59,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -145,6 +152,7 @@ open class TunRayVpnService : VpnService() {
     /** Connects, and connects again when the connection ends without the user asking for it. */
     private suspend fun run() {
         Tunnel.held.value = false
+        Tunnel.waiting.value = false
         Tunnel.choosing.value = true
         val broken = combine(Engine.ready, App.broken) { ready, broken -> ready to broken }.first { (ready, broken) -> ready || broken != null }.second
         if (broken != null) {
@@ -159,6 +167,9 @@ open class TunRayVpnService : VpnService() {
             return
         }
         val wait = Backoff()
+        val patience = Patience(LOOK_LIMIT_MS, SystemClock::elapsedRealtime)
+        // Nothing on the internet answered for a while, so the user hears when a connection is back.
+        var away = false
         // The engine can find a way in by itself, such as a new WARP connection, and that one is kept.
         var byItself = false
         // The server of a connection that worked and then ended.
@@ -174,12 +185,22 @@ open class TunRayVpnService : VpnService() {
             }
             if (started) {
                 val since = SystemClock.elapsedRealtime()
-                Engine.state.first { s ->
-                    s.servers.firstOrNull { it.id == s.conn.liveId }?.let { last = it }
-                    s.conn.phase == Phase.Off
-                }
+                if (away) reconnected()
+                away = false
+                val end = stay(patience) { last = it }
                 // One that keeps ending right after it connects would otherwise go round forever.
                 if (SystemClock.elapsedRealtime() - since >= STEADY_MS) wait.reset()
+                if (end == End.Tired) {
+                    stopped(joined(t("Your server didn't answer for 15 minutes."), after()))
+                    return
+                }
+                if (end == End.Dark) {
+                    if (!outlast(patience)) return
+                    away = true
+                    wait.reset()
+                    byItself = false
+                    continue
+                }
                 // Without automatic switching nothing takes the place of a server the user removed.
                 if (!switches() && Engine.state.value.servers.none { it.id == last?.id }) {
                     finish()
@@ -188,9 +209,20 @@ open class TunRayVpnService : VpnService() {
             }
             // Off without a disconnect: the connect failed, or the connection broke in a way the engine gave up on.
             // A new network is a new chance, so the tries start again and none is kept waiting.
-            if (NetworkWatch.changes.value != network) wait.reset()
+            if (NetworkWatch.changes.value != network) {
+                wait.reset()
+                patience.reset()
+            }
+            patience.begin()
             if (wait.tries >= QUICK_RETRIES) {
-                if (!Prefs.holdTraffic.value) break
+                if (!Prefs.holdTraffic.value) {
+                    // With the internet working, more tries wouldn't change what the servers say.
+                    if (internet() != false) break
+                    if (!outlast(patience)) return
+                    away = true
+                    wait.reset()
+                    continue
+                }
                 Tunnel.held.value = true
             }
             Tunnel.choosing.value = true
@@ -202,6 +234,119 @@ open class TunRayVpnService : VpnService() {
         }
         finish()
         unseen(after())
+    }
+
+    private enum class End { Off, Dark, Tired }
+
+    /**
+     * Stays with a connection until it ends. With "Block traffic" off a server that went silent doesn't keep apps
+     * waiting for good: it's left once nothing on the internet answers, or when [patience] runs out.
+     */
+    private suspend fun stay(patience: Patience, live: (Server) -> Unit): End {
+        fun silent(s: Snapshot) = s.conn.phase == Phase.Connecting || s.health.lastOrNull()?.let { it.ms == null } == true
+        while (true) {
+            val fine = SystemClock.elapsedRealtime()
+            val over = combine(Engine.state, Prefs.holdTraffic) { s, hold -> s to hold }.first { (s, hold) ->
+                s.servers.firstOrNull { it.id == s.conn.liveId }?.let(live)
+                s.conn.phase == Phase.Off || !hold && silent(s)
+            }.first.conn.phase == Phase.Off
+            if (SystemClock.elapsedRealtime() - fine >= STEADY_MS) patience.reset()
+            if (over) return End.Off
+            patience.begin()
+            val began = SystemClock.elapsedRealtime()
+            var dark = 0
+            while (true) {
+                val network = NetworkWatch.changes.value
+                val at = SystemClock.elapsedRealtime()
+                val now = withTimeoutOrNull(LOOK_EVERY_MS) {
+                    combine(Engine.state, Prefs.holdTraffic) { s, hold -> s to hold }.first { (s, hold) -> hold || s.conn.phase == Phase.Off || !silent(s) }
+                }
+                if (now != null) {
+                    if (now.first.conn.phase == Phase.Off) return End.Off
+                    break
+                }
+                if (NetworkWatch.changes.value != network) patience.reset()
+                patience.begin()
+                if (NetworkWatch.link.value == Link.None) {
+                    patience.skip(SystemClock.elapsedRealtime() - at)
+                    continue
+                }
+                if (patience.left == 0L) return End.Tired
+                if (SystemClock.elapsedRealtime() - began >= SILENT_MS) dark = if (internet() == false) dark + 1 else 0
+                if (dark >= 2) return End.Dark
+            }
+        }
+    }
+
+    /** Whether anything on the internet answers TunRay directly, or null when that isn't known. */
+    private suspend fun internet(): Boolean? = try {
+        withTimeoutOrNull(CHECK_LIMIT_MS) { ((Engine.request("check_internet") as? JsonObject)?.get("answers") as? JsonPrimitive)?.booleanOrNull }
+    } catch (_: EngineError) {
+        null
+    }
+
+    /**
+     * Closes the VPN while nothing on the internet answers, and looks from time to time until something does. False when
+     * [patience] ran out or another VPN is on by then, and the service has ended.
+     */
+    private suspend fun outlast(patience: Patience): Boolean {
+        patience.begin()
+        if (Engine.state.value.conn.phase != Phase.Off) runCatching { withTimeoutOrNull(STOP_LIMIT_MS) { Engine.request("disconnect") } }
+        Tunnel.held.value = false
+        Tunnel.waiting.value = true
+        closeInterface()
+        // The phone would otherwise sleep through most of the looks.
+        val awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TunRay:look").apply { setReferenceCounted(false) }
+        try {
+            var looks = 0
+            while (true) {
+                awake.acquire(patience.left + CHECK_LIMIT_MS)
+                val network = NetworkWatch.changes.value
+                val moved = withTimeoutOrNull(minOf(LOOKS_MS.getOrElse(looks++) { LOOK_EVERY_MS * 3 }, patience.left)) { NetworkWatch.changes.first { it != network } } != null
+                if (NetworkWatch.link.value == Link.None) {
+                    awake.release()
+                    val at = SystemClock.elapsedRealtime()
+                    NetworkWatch.link.first { it != Link.None }
+                    patience.skip(SystemClock.elapsedRealtime() - at)
+                    awake.acquire(LOOK_LIMIT_MS)
+                }
+                if (moved || NetworkWatch.changes.value != network) {
+                    patience.reset()
+                    patience.begin()
+                    looks = 0
+                }
+                if (internet() != false) break
+                if (patience.left == 0L) {
+                    stopped(joined(t("Nothing on the internet answered for 15 minutes."), after()))
+                    return false
+                }
+            }
+        } finally {
+            if (awake.isHeld) awake.release()
+        }
+        Tunnel.choosing.value = true
+        Tunnel.waiting.value = false
+        // Android gives no interface once another VPN app has taken over, and TunRay doesn't take it back.
+        if (openInterface()) return true
+        stopped(t("Another VPN app took over, so TunRay disconnected"))
+        return false
+    }
+
+    private fun stopped(why: String) {
+        finish()
+        val notice = Notice(level = "error", title = t("TunRay stopped trying"), detail = why)
+        if (MainActivity.visible) Engine.notices.tryEmit(notice) else tell(notice) { Notify.failed(this, why, t("TunRay stopped trying"), again = true) }
+    }
+
+    private fun reconnected() {
+        val s = Engine.state.value
+        val name = s.servers.firstOrNull { it.id == s.conn.liveId }?.let { iso(flagged(it.name).second) }.orEmpty()
+        val notice = Notice(title = t("TunRay reconnected"), detail = name)
+        if (MainActivity.visible) Engine.notices.tryEmit(notice) else tell(notice) { Notify.back(this, name) }
+    }
+
+    private fun tell(notice: Notice, show: () -> Unit) {
+        if (Notify.allowed(this)) show() else Tunnel.missed = notice
     }
 
     /** After a restart the phone can take a while to get online, and trying before that only uses up the attempts. */
@@ -385,6 +530,7 @@ open class TunRayVpnService : VpnService() {
         work = null
         running?.cancel()
         Tunnel.held.value = false
+        Tunnel.waiting.value = false
         Tunnel.choosing.value = false
         val before = ending
         ending = scope.launch {
@@ -425,6 +571,7 @@ open class TunRayVpnService : VpnService() {
         if (tun != null) closeInterface()
         work = null
         Tunnel.held.value = false
+        Tunnel.waiting.value = false
         Tunnel.choosing.value = false
         scope.cancel()
         super.onDestroy()
@@ -444,6 +591,14 @@ open class TunRayVpnService : VpnService() {
         private const val STOP_LIMIT_MS = 5_000L
         /** Tries after the first before TunRay says it failed. With "Block traffic" on it goes on after that. */
         private const val QUICK_RETRIES = 3
+        /** How long TunRay looks for a way back with "Block traffic" off, whatever went wrong. */
+        private const val LOOK_LIMIT_MS = 15 * 60_000L
+        private const val LOOK_EVERY_MS = 20_000L
+        /** The first waits between two looks at the internet. After them it's a minute each time. */
+        private val LOOKS_MS = listOf(5_000L, 15_000L, 30_000L)
+        /** A server is silent for this long before the internet itself is doubted. */
+        private const val SILENT_MS = 40_000L
+        private const val CHECK_LIMIT_MS = 6_000L
         /** A connection that lasted this long worked, so the tries are counted afresh when it ends. */
         private const val STEADY_MS = 120_000L
         /** A service is connecting or connected, whatever the engine says so far. */

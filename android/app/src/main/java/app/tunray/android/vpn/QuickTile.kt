@@ -72,6 +72,7 @@ class QuickTile : TileService() {
             Status.On -> t("Connected")
             Status.Reconnecting -> t("Reconnecting")
             Status.Blocked -> t("Blocked")
+            Status.Waiting -> t("Waiting")
         }
         // Before Android 10 a tile has no second line, so the label itself says it.
         tile.label = if (Build.VERSION.SDK_INT >= 29) "TunRay" else name
