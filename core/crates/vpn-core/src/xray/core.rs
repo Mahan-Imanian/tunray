@@ -31,9 +31,9 @@ pub const PINNED: &[(&str, &str)] = &[("26.12.31", "34a8d46bbd59954026463c013317
 #[cfg(all(target_os = "android", target_arch = "x86_64"))]
 pub const PINNED: &[(&str, &str)] = &[("26.12.31", "6d054d94d3e2a5c9f723deedac2db4f7cdf3985e2544255408f1c2fc98788089")];
 #[cfg(all(target_os = "android", target_arch = "arm"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "0bbbd05f66046d4cc7f090104ade286b0ff1b2911f0aa4f22ac667ef79e4332f")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "f1c7280c18832864fbfd2f5f759deec6c3e86fb07ef2f93c5c92300899bbe71c")];
 #[cfg(all(target_os = "android", target_arch = "x86"))]
-pub const PINNED: &[(&str, &str)] = &[("26.11.9", "84caa07f0b58fc5ac76bbfcc9af6669bc72fb8535daf2a2b97afe40edaf97b66")];
+pub const PINNED: &[(&str, &str)] = &[("26.12.31", "273a0a79be4725ab2d5f7a6b929f8e3fce4798a5118c416352f75c37e884ab3b")];
 
 /// Wintun 0.14.1, signed by WireGuard LLC. Xray loads it from its own folder for VPN mode.
 pub const WINTUN_SHA256: &str = if cfg!(target_arch = "x86") {
