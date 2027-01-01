@@ -258,6 +258,24 @@ class MotionTest {
     }
 
     @Test
+    fun `a stopped scan says what stopped it`() {
+        fun failed(at: Long, error: String) = app.tunray.android.engine.WarpScan("failed", error, startedAt = at)
+        var scan by mutableStateOf(failed(1, "nothing"))
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.WarpButton(AppModel(), Snapshot(warpScan = scan), byHand = {}) } }
+        compose.onNodeWithText("Nothing got through").assertDoesNotExist()
+        fun shows(next: app.tunray.android.engine.WarpScan, name: String, vararg texts: String) {
+            scan = next
+            compose.waitForIdle()
+            compose.onRoot().captureRoboImage("build/screens/warp-stopped-$name.png")
+            for (text in texts) compose.onNodeWithText(text, substring = true).assertExists()
+        }
+        shows(failed(2, "nothing"), "nothing", "Nothing got through", "Try another network")
+        shows(failed(3, "keys"), "keys", "Couldn't get keys from Cloudflare", "WARP needs keys from Cloudflare")
+        shows(failed(4, "Xray 26.12.31 failed its integrity check (expected aa, got bb)"), "xray", "Something stopped the scan", "The Xray engine failed its integrity check.", "Install TunRay again")
+        compose.onNodeWithText("Nothing got through").assertDoesNotExist()
+    }
+
+    @Test
     fun `a tap beside a field lets go of it`() {
         val model = AppModel()
         compose.setContent { TunRayTheme(true) { Frame(model.also { it.open(app.tunray.android.ui.Tab.Rules) }) { app.tunray.android.ui.RulesContent(model, app.tunray.android.engine.Routing(rules = listOf(app.tunray.android.engine.Rule("1", "example.com", "proxy"))), emptyList(), AppMode.All, 0) } } }

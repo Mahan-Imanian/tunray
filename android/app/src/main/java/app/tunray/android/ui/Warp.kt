@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -59,9 +58,8 @@ import kotlinx.coroutines.delay
 fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, byHand: (() -> Unit)? = null, onDone: (() -> Unit)? = null) {
     val last = s.warpScan?.takeIf { !it.background }
     // One that ended before this was opened is old news.
-    var mine by rememberSaveable { mutableStateOf(last?.running == true) }
-    if (last?.running == true) mine = true
-    val scan = last.takeIf { mine }
+    val old = rememberSaveable { if (last?.running == false) last.startedAt else 0L }
+    val scan = last?.takeIf { it.startedAt != old }
     val times by Engine.warpTimes.collectAsState()
     val feel = rememberFeel()
     val open = scan?.lanes.orEmpty().sumOf { l -> l.tries.count { it } }
@@ -75,10 +73,7 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, byHa
         if (ran[0] && scan?.stage == "done") feel.done()
         ran[0] = scan?.running == true
     }
-    fun search() = model.run {
-        mine = true
-        Engine.request("scan_warp")
-    }
+    fun search() = model.run { Engine.request("scan_warp") }
     Column(modifier, Arrangement.spacedBy(12.dp)) {
         WarpBoard(scan, times = times, small = byHand == null)
         AnimatedContent(
@@ -97,7 +92,7 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, byHa
                     stage == "run" -> QuietButton(t("Cancel"), Modifier.fillMaxWidth(), R.drawable.ic_x_mark) { model.run { Engine.request("cancel_warp_scan") } }
                     stage == "done" && found.isNotEmpty() -> Duo(Half(R.drawable.ic_power, t("Connect")) { use(found.first().id) }, Half(R.drawable.ic_arrow_path, t("Search again")) { search() })
                     else -> {
-                        if (stage == "failed" && scan?.error == "keys") Prose(noKeys(s.servers.any { it.warp == null }), Modifier.padding(4.dp).semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error)
+                        if (stage == "failed") scan?.let { stopped(it, s.servers.any { o -> o.warp == null }) }?.let { Prose(it, Modifier.padding(4.dp).semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error) }
                         val again = stage == "failed"
                         if (byHand != null) Duo(
                             Half(if (again) R.drawable.ic_arrow_path else R.drawable.ic_magnifying_glass, if (again) t("Try again") else t("Scan"), if (again) t("Try again") else t("Scan automatically")) { search() },
@@ -113,6 +108,14 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, byHa
 private fun noKeys(others: Boolean) =
     if (others) t("WARP needs keys from Cloudflare, and this network blocks that step or your internet is down. Connect to one of your servers first, then try again.")
     else t("WARP needs keys from Cloudflare, and this network blocks that step or your internet is down. Set WARP up once on another network, such as a phone hotspot. TunRay keeps the keys, so it can look again here.")
+
+/** What ended a search before it was through. Null when it tried everything. */
+internal fun stopped(scan: WarpScan, servers: Boolean): String? = when {
+    scan.error == null || scan.error == "nothing" -> null
+    scan.error == "keys" -> noKeys(servers)
+    "integrity check" in scan.error -> t("The Xray engine failed its integrity check.") + " " + t("Install TunRay again from its GitHub page.")
+    else -> t(scan.error)
+}
 
 internal fun stageName(stage: String) = when (stage) {
     "keys" -> t("Getting keys")
@@ -157,7 +160,7 @@ internal fun TellWarp(model: AppModel) {
                     Engine.state.value.servers.firstOrNull { it.id == best.id }?.let { model.use(Pick(it.group, it.id)) }
                 })
             }
-            "failed" -> model.say(Note(t("No WARP connection found"), t("Nothing got through on this network. Try again later, or on another network."), Tone.Bad))
+            "failed" -> model.say(Note(t("No WARP connection found"), stopped(scan, s.servers.any { it.warp == null }) ?: t("Nothing got through on this network. Try again later, or on another network."), Tone.Bad))
         }
         ran[0] = scan?.running == true
     }

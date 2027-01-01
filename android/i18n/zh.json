@@ -456,5 +456,9 @@
   "{name} was removed": "{name} 已移除",
   "An entry server was removed": "一个入口服务器已被移除",
   "Servers that used it as their entry server: {n}.": "以它为入口服务器的服务器数量：{n}。",
-  "Those set to Always won't connect until you pick another.": "设为“始终”的服务器在您选择其他入口之前不会连接。"
+  "Those set to Always won't connect until you pick another.": "设为“始终”的服务器在您选择其他入口之前不会连接。",
+  "Couldn't get keys from Cloudflare": "无法从 Cloudflare 获取密钥",
+  "The Xray engine failed its integrity check.": "Xray 内核未通过完整性校验。",
+  "Something stopped the scan": "扫描被中断",
+  "Install TunRay again from its GitHub page.": "请从 GitHub 页面重新安装 TunRay。"
 }

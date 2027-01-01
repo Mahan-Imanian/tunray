@@ -460,5 +460,9 @@
   "{name} was removed": "{name}: сервер удалён",
   "An entry server was removed": "Сервер входа удалён",
   "Servers that used it as their entry server: {n}.": "Серверов, для которых он был сервером входа: {n}.",
-  "Those set to Always won't connect until you pick another.": "Те, где выбрано «Всегда», не подключатся, пока вы не выберете другой."
+  "Those set to Always won't connect until you pick another.": "Те, где выбрано «Всегда», не подключатся, пока вы не выберете другой.",
+  "Couldn't get keys from Cloudflare": "Не удалось получить ключи от Cloudflare",
+  "The Xray engine failed its integrity check.": "Ядро Xray не прошло проверку целостности.",
+  "Something stopped the scan": "Что-то остановило поиск",
+  "Install TunRay again from its GitHub page.": "Установите TunRay заново со страницы на GitHub."
 }

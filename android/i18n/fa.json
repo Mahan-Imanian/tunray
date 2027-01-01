@@ -456,5 +456,9 @@
   "{name} was removed": "{name} حذف شد",
   "An entry server was removed": "یک سرور ورودی حذف شد",
   "Servers that used it as their entry server: {n}.": "تعداد سرورهایی که از آن به عنوان سرور ورودی استفاده میکردند: {n}.",
-  "Those set to Always won't connect until you pick another.": "آن‌هایی که روی «همیشه» هستند تا انتخاب سروری دیگر وصل نمیشوند."
+  "Those set to Always won't connect until you pick another.": "آن‌هایی که روی «همیشه» هستند تا انتخاب سروری دیگر وصل نمیشوند.",
+  "Couldn't get keys from Cloudflare": "کلیدی از Cloudflare دریافت نشد",
+  "The Xray engine failed its integrity check.": "هسته Xray در بررسی صحت فایل رد شد.",
+  "Something stopped the scan": "مشکلی اسکن را متوقف کرد",
+  "Install TunRay again from its GitHub page.": "TunRay را دوباره از صفحه GitHub آن نصب کنید."
 }

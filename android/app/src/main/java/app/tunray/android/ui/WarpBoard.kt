@@ -111,17 +111,18 @@ internal fun WarpBoard(scan: WarpScan?, modifier: Modifier = Modifier, times: Wa
             Column(
                 Modifier.padding(horizontal = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
             ) {
-                val title = if (done) t("WARP is ready") else if (failed) t("Nothing got through") else if (running) stageName(scan.stage) else t("Find the fastest WARP")
+                val title = if (done) t("WARP is ready") else if (failed) failure(scan.error) else if (running) stageName(scan.stage) else t("Find the fastest WARP")
                 AnimatedContent(title, label = "title", transitionSpec = { fadeIn(tween(200, 60)) togetherWith fadeOut(tween(100)) }, contentAlignment = Alignment.Center) {
                     Text(it, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 }
                 val note = when {
                     done -> mine?.ended?.takeIf { it > 0 }?.let { t("Found in {n} s", "n" to ((it - mine.startedAt + 500) / 1000).toInt()) } ?: t("Found")
+                    failed && scan.error != null && scan.error != "nothing" -> if (scan.tried == 0) null else t("{n} addresses tried", "n" to scan.tried)
                     failed -> t("Try another network")
                     step >= 1 -> t("{n} addresses tried", "n" to scan!!.tried)
                     else -> t("WireGuard, HTTP/2 and HTTP/3 together")
                 }
-                Text(note, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium.tabular)
+                if (note != null) Text(note, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium.tabular)
             }
             Row(Modifier.padding(top = 16.dp).fillMaxWidth().background(scheme.onSurface.copy(alpha = .06f), RoundedCornerShape(30.dp)).padding(4.dp)) {
                 for (code in listOf("wireguard", "http2", "http3")) {
@@ -144,6 +145,12 @@ private fun around(said: String, n: Int): Triple<String, String, String> {
     val at = whole.indexOf(part)
     if (at < 0 || number !in part) return Triple(whole, "", "")
     return Triple(whole.take(at).trim() + "\n" + whole.drop(at + part.length).trim(), number, part.replace(number, "").trim())
+}
+
+private fun failure(error: String?) = when (error) {
+    null, "nothing" -> t("Nothing got through")
+    "keys" -> t("Couldn't get keys from Cloudflare")
+    else -> t("Something stopped the scan")
 }
 
 @Composable
