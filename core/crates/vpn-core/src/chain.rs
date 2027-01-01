@@ -7,6 +7,8 @@
 use crate::model::{Profile, Protocol};
 
 pub const VIA: &str = "via";
+/// Set instead when the server must be reached through a country none of the user's servers is in.
+const NO_ENTRY: &str = "no_entry";
 
 /// Where a saved server keeps the id of an entry server of its own, and whether it always goes through it. This PC's own
 /// settings, so never part of a shared link.
@@ -81,6 +83,18 @@ pub fn attach(p: &Profile, entry: &Profile) -> Profile {
         out.extra.insert(VIA.into(), s);
     }
     out
+}
+
+/// `p` marked as unreachable, since there is no server in `country` to reach it through.
+pub fn without_entry(p: &Profile, country: &str) -> Profile {
+    let mut out = p.clone();
+    out.extra.insert(NO_ENTRY.into(), country.into());
+    out
+}
+
+/// The country `p` has no entry server in, when it needs one.
+pub fn missing_entry(p: &Profile) -> Option<&str> {
+    p.extra.get(NO_ENTRY).map(String::as_str)
 }
 
 /// The entry server in front of `p`, if any.

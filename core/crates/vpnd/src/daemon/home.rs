@@ -43,7 +43,8 @@ impl Home {
             Some(a) if a.at == from.id => a.home,
             _ => from.clone(),
         };
-        if home.group == to.group {
+        // A DNS tunnel is left again even for its own group.
+        if home.group == to.group && !vpn_core::dns_route::server::asked(to) {
             return;
         }
         let again = self.left.filter(|(t, _)| now.saturating_duration_since(*t) < resilience::LEFT_LATELY).map_or(0, |(_, n)| n + 1);

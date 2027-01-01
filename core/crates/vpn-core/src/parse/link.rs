@@ -8,6 +8,7 @@ use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_S
 use percent_encoding::percent_decode_str;
 use url::Url;
 
+use crate::dns_route::server as dns_route;
 use crate::model::{Profile, Protocol, Security, Transport};
 
 #[derive(Debug, thiserror::Error, PartialEq)]
@@ -166,6 +167,20 @@ fn escape_userinfo(s: &str) -> std::borrow::Cow<'_, str> {
 }
 
 pub fn parse_link(raw: &str) -> Result<Profile, LinkError> {
+    let p = parse_any(raw)?;
+    if dns_route::asked(&p) {
+        if !dns_route::is(&p) {
+            return Err(LinkError::Malformed("its DNS tunnel settings can't be read".into()));
+        }
+        // Xray refuses these outright, since everyone on the way could read the traffic.
+        if matches!(&p.protocol, Protocol::Vless { encryption, .. } if encryption == "none") && p.security == Security::None {
+            return Err(LinkError::Malformed("a DNS tunnel needs TLS or VLESS encryption".into()));
+        }
+    }
+    Ok(p)
+}
+
+fn parse_any(raw: &str) -> Result<Profile, LinkError> {
     let s = raw.trim();
     // The parsers below slice past "scheme://", so a bare word like "vmess" must stop here.
     let Some((scheme, _)) = s.split_once("://") else { return Err(LinkError::Malformed("no scheme".into())) };

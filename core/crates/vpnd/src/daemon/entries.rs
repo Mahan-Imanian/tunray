@@ -35,10 +35,10 @@ impl Inner {
                 let through = self.through(p, &o.id);
                 if chain::entry_of(&through).is_some() { through } else { chain::attach(p, &chain::dead_end()) }
             }
-            Some(_) => p.clone(),
+            Some(_) => self.through_country(p),
             None => match self.subs.iter().find(|s| s.name == p.group).and_then(|s| s.entry.as_deref()) {
                 Some(id) => self.through(p, id),
-                None => p.clone(),
+                None => self.through_country(p),
             },
         }
     }
@@ -47,8 +47,11 @@ impl Inner {
         self.profiles.iter().find(|x| x.id == entry).map_or_else(|| p.clone(), |e| chain::attach(p, e))
     }
 
-    /// The entry `p` may go through when it doesn't connect directly.
+    /// The entry `p` may go through when it doesn't connect directly. WARP in a picked country already has a server in front.
     fn spare_entry(&self, p: &Profile) -> Option<String> {
+        if self.warp_country().is_some() && vpn_core::warp::Options::of(p).is_some() {
+            return None;
+        }
         chain::own(p).filter(|o| !o.always && self.profiles.iter().any(|x| x.id == o.id && chain::can_carry(x, p))).map(|o| o.id)
     }
 

@@ -56,6 +56,13 @@ pub async fn read(port: u16) -> Result<Counters> {
     parse(&vars).context("Xray's answer has no traffic counters")
 }
 
+/// Bytes that came back through one of that Xray's servers.
+pub async fn through(port: u16, tag: &str) -> Result<u64> {
+    let body = client().get(format!("http://127.0.0.1:{port}/debug/vars")).send().await?.error_for_status()?.bytes().await?;
+    let vars: Value = serde_json::from_slice(&body)?;
+    Ok(vars["stats"]["outbound"][tag]["downlink"].as_u64().unwrap_or(0))
+}
+
 /// A reading further apart than this gives no speed, since it would average over a time nobody watched.
 const MAX_GAP: Duration = Duration::from_secs(5);
 

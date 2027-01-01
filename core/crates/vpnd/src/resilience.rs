@@ -58,9 +58,13 @@ pub fn fallback_order(current: &Profile, all: &[Profile], last: &HashMap<String,
 }
 
 /// Servers over TCP in other groups that failed or were never tested. Too unsure for any other recovery, but better than
-/// nothing when every likelier server needs UDP.
+/// nothing when every likelier server needs UDP. Servers behind a DNS tunnel get their turn after everything else.
 pub fn over_tcp_elsewhere(current: &Profile, all: &[Profile], udp: &Udp) -> Vec<Profile> {
-    all.iter().filter(|p| p.group != current.group && !matches!(p.protocol, Protocol::OpenVpn { .. }) && !(udp.needs)(p)).cloned().collect()
+    all.iter()
+        .filter(|p| p.group != current.group && !matches!(p.protocol, Protocol::OpenVpn { .. }))
+        .filter(|p| !(udp.needs)(p) && !vpn_core::dns_route::server::asked(p))
+        .cloned()
+        .collect()
 }
 
 /// The first `max` of `list`, with up to half the places kept for servers over TCP, so a long list of UDP servers can't
@@ -169,7 +173,7 @@ pub fn step(group: Round, away: Round) -> Step {
 pub fn failover_candidates(current: &Profile, all: &[Profile], last: &HashMap<String, Option<u32>>, max: usize) -> Vec<Profile> {
     let mut list: Vec<(bool, u8, u8, u32, &Profile)> = all
         .iter()
-        .filter(|p| p.id != current.id && !matches!(p.protocol, Protocol::OpenVpn { .. }))
+        .filter(|p| p.id != current.id && !matches!(p.protocol, Protocol::OpenVpn { .. }) && !vpn_core::dns_route::server::asked(p))
         .filter_map(|p| {
             let (state, ms) = match last.get(&p.id) {
                 Some(Some(ms)) => (0, *ms),
@@ -438,6 +442,17 @@ mod tests {
         assert_eq!(count(&first_of(list(2, 100), &udp, 64)), (2, 62));
         assert_eq!(count(&first_of(list(5, 5), &udp, 64)), (5, 5));
         assert_eq!(first_of(list(0, 100), &udp, 2).iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["t0", "t1"]);
+    }
+
+    #[test]
+    fn a_dns_tunnel_is_no_stand_in_for_udp() {
+        let mut u = url::Url::parse("trojan://pw@203.0.113.2:53?type=kcp&security=tls&sni=t.example#dns").unwrap();
+        u.query_pairs_mut().append_pair("fm", r#"{"udp":[{"type":"xdns","settings":{"domains":[{"names":["t.example"]}]}}]}"#);
+        let mut dns = vpn_core::parse::parse_link(u.as_str()).unwrap();
+        dns.group = "other".into();
+        let (live, tcp) = (link("live", "a.example.com", "g"), link("tcp", "b.example.com", "other"));
+        let udp = Udp { needs: &|p: &Profile| p.id == "live", gone: true };
+        assert_eq!(ids(&over_tcp_elsewhere(&live, &[live.clone(), dns, tcp], &udp)), ["tcp"]);
     }
 
     fn ids(list: &[Profile]) -> Vec<&str> {

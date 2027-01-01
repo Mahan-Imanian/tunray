@@ -86,6 +86,8 @@ pub async fn fetch_sha256(p: &Profile, timeout: Duration) -> Result<String> {
     let Security::Tls { sni, alpn, .. } = &p.security else { bail!("This server doesn't use TLS") };
     let name = sni.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| p.address.clone());
     let server_name = ServerName::try_from(name.trim_matches(|c| c == '[' || c == ']').to_string()).map_err(|_| anyhow::anyhow!("The server name isn't valid"))?;
+    // Deprecated for its lack of post-quantum keys. This handshake only reads the certificate and carries nothing.
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let recorder = Arc::new(Recorder { leaf: Mutex::new(None), schemes: provider.signature_verification_algorithms.supported_schemes() });
     let mut cfg = rustls::ClientConfig::builder_with_provider(provider)

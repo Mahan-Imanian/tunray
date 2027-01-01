@@ -763,6 +763,9 @@ pub struct Staged {
     rules: Option<api::Call>,
 }
 
+/// How often a server that's no longer live is checked for traffic.
+const RETIRE_CHECK: Duration = Duration::from_secs(60);
+
 /// Changes a running core in place: its rules, server and local ports.
 #[derive(Clone)]
 pub struct LiveHandle {
@@ -864,10 +867,30 @@ impl LiveHandle {
             }
             s.tag = staged.tag;
         }
-        // Only tidying up, so it doesn't hold up the switch.
-        let bin = self.bin.clone();
-        tokio::spawn(async move { drop(api::remove_outbound(&bin, &ctl, &old).await) });
+        let me = self.clone();
+        tokio::spawn(async move { me.retire(&old, RETIRE_CHECK).await });
         Ok(())
+    }
+
+    /// Takes a server that's no longer live out once nothing has come back through it for five checks. Since 26.12.22
+    /// Xray cuts the connections of an outbound that's taken out, so this waits for them.
+    pub async fn retire(&self, tag: &str, every: Duration) {
+        let mut last = None;
+        let mut quiet = 0;
+        while quiet < 5 {
+            tokio::time::sleep(every).await;
+            let port = self.live.config()["metrics"]["listen"].as_str().and_then(|l| l.rsplit_once(':')?.1.parse().ok());
+            let Some(port) = port else { break };
+            // No answer: that core has ended, and one started after it never had this server.
+            let Ok(now) = super::stats::through(port, tag).await else { break };
+            quiet = if last == Some(now) { quiet + 1 } else { 0 };
+            last = Some(now);
+        }
+        if self.live.state().tag != tag
+            && let Ok(ctl) = self.ctl()
+        {
+            let _ = api::remove_outbound(&self.bin, &ctl, tag).await;
+        }
     }
 
     /// Takes the outbound this PC dials through out and puts it back, so the next connection through it is a new one.
@@ -889,7 +912,8 @@ impl LiveHandle {
     }
 
     /// Opens, closes and changes the core's local ports to match `wanted`. Ports that stay the same aren't touched,
-    /// and open connections carry on. When a new port can't open, the ports go back to what they were.
+    /// and their open connections carry on. Xray closes those of a port that
+    /// goes. When a new port can't open, the ports go back to what they were.
     pub async fn set_local(&self, wanted: &[serde_json::Value]) -> Result<()> {
         let _turn = self.live.turn.lock().await;
         let ctl = self.ctl()?;

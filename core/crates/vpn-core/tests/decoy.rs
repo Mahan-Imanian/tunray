@@ -39,8 +39,8 @@ fn a_marked_server_goes_through_the_relay_with_its_hello_whole() {
         assert_eq!(sockopt["dialerProxy"], format!("{tag}-via"));
         assert!(sockopt.get("interface").is_none(), "the relay binds to the adapter instead");
         assert!(find(tag)["streamSettings"].get("finalmask").is_none(), "the relay needs the hello whole");
-        let server = &find(&format!("{tag}-via"))["settings"]["servers"][0];
-        assert_eq!((&server["port"], &server["users"][0]["user"]), (&relay.port.into(), &adapter.into()));
+        let server = &find(&format!("{tag}-via"))["settings"];
+        assert_eq!((&server["port"], &server["user"]), (&relay.port.into(), &adapter.into()));
     };
     let shaping = Shaping { fragment: Some(Default::default()), ff: true, ..Default::default() };
     check(&test_config_via(std::slice::from_ref(&marked), &[20600], &Credentials::random(), Some("Wi-Fi"), &shaping).config, "o0", "Wi-Fi");

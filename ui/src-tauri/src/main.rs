@@ -210,8 +210,8 @@ static THEME: std::sync::Mutex<Option<(Option<Theme>, Color)>> = std::sync::Mute
 /// webview's prefers-color-scheme, and the page could then never see Windows change.
 fn theme_paint(theme: &str, follow: bool) -> Option<(Option<Theme>, Color)> {
     let (theme, bg) = match theme {
-        "light" => (Theme::Light, Color(0xf5, 0xf5, 0xf7, 0xff)),
-        "dark" => (Theme::Dark, Color(0x14, 0x14, 0x16, 0xff)),
+        "light" => (Theme::Light, Color(0xdf, 0xec, 0xe8, 0xff)),
+        "dark" => (Theme::Dark, Color(0x0b, 0x11, 0x12, 0xff)),
         _ => return None,
     };
     Some((if follow { None } else { Some(theme) }, bg))
@@ -540,15 +540,15 @@ mod tests {
 
     #[test]
     fn theme_paint_matches_the_page_background() {
-        assert_eq!(theme_paint("light", false), Some((Some(Theme::Light), Color(0xf5, 0xf5, 0xf7, 0xff))));
-        assert_eq!(theme_paint("dark", false), Some((Some(Theme::Dark), Color(0x14, 0x14, 0x16, 0xff))));
+        assert_eq!(theme_paint("light", false), Some((Some(Theme::Light), Color(0xdf, 0xec, 0xe8, 0xff))));
+        assert_eq!(theme_paint("dark", false), Some((Some(Theme::Dark), Color(0x0b, 0x11, 0x12, 0xff))));
         assert_eq!(theme_paint("system", false), None);
         assert_eq!(theme_paint("", true), None);
     }
 
     #[test]
     fn following_windows_leaves_the_window_theme_unset() {
-        assert_eq!(theme_paint("light", true), Some((None, Color(0xf5, 0xf5, 0xf7, 0xff))));
-        assert_eq!(theme_paint("dark", true), Some((None, Color(0x14, 0x14, 0x16, 0xff))));
+        assert_eq!(theme_paint("light", true), Some((None, Color(0xdf, 0xec, 0xe8, 0xff))));
+        assert_eq!(theme_paint("dark", true), Some((None, Color(0x0b, 0x11, 0x12, 0xff))));
     }
 }

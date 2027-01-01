@@ -66,6 +66,11 @@ fn with_api(tuning: &Tuning, local: &LocalInbound) -> Tuning {
 /// Slow but working servers on filtered networks answered within 4.4 s in testing. Dead ones fail well inside 10 s.
 pub const VERIFY_TIMEOUT: Duration = Duration::from_millis(6500);
 
+/// How long a server gets to carry its first request. A DNS tunnel needs many questions for each handshake.
+pub fn verify_timeout(p: &Profile) -> Duration {
+    if crate::dns_route::server::asked(p) { VERIFY_TIMEOUT * 4 } else { VERIFY_TIMEOUT }
+}
+
 pub async fn verify_through(socks_url: &str, probe_url: &str, timeout: Duration) -> Result<u32> {
     let client = reqwest::Client::builder().proxy(reqwest::Proxy::all(socks_url)?).timeout(timeout).build()?;
     match crate::tester::measure_delay(&client, probe_url).await? {
@@ -125,7 +130,7 @@ pub async fn open_routed(bin: &std::path::Path, profile: &Profile, probe_url: &s
 
 pub async fn open_on(bin: &std::path::Path, profile: &Profile, probe_url: &str, local: LocalInbound, routing: &Routing, tuning: &Tuning) -> Result<Session> {
     if !crate::warp::needs_redial(profile) {
-        return open_once(bin, profile, probe_url, local, routing, tuning, VERIFY_TIMEOUT).await;
+        return open_once(bin, profile, probe_url, local, routing, tuning, verify_timeout(profile)).await;
     }
     // Each try gets its own core, since a core keeps waiting on the connection it has.
     let mut last = None;

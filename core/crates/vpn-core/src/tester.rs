@@ -769,7 +769,11 @@ pub(crate) async fn pass(
         .map(|(id, port)| {
             let checks = &checks;
             let creds = creds.clone();
-            let opts = opts.clone();
+            let mut opts = opts.clone();
+            // Every round trip through a name server is slow.
+            if profiles.iter().any(|p| p.id == id && crate::dns_route::server::asked(p)) {
+                opts.timeout *= 3;
+            }
             let cancel = cancel.clone();
             let turns = &turns;
             async move {
@@ -882,6 +886,10 @@ async fn launch(
         for (id, port) in &plan.ports {
             match port {
                 Some(p) => runnable.push((id.clone(), *p)),
+                None if !checked && profiles.iter().any(|p| p.id == *id && crate::chain::missing_entry(p).is_some()) => {
+                    let country = profiles.iter().find(|p| p.id == *id).and_then(crate::chain::missing_entry).unwrap_or_default();
+                    early(id.clone(), Outcome::Failed { reason: crate::xray::config::ConfigError::NoEntry(country.into()).to_string() });
+                }
                 None if !checked => early(id.clone(), Outcome::Unsupported { reason: "This protocol is not supported by the engine yet".into() }),
                 None => {}
             }

@@ -51,6 +51,7 @@ impl Daemon {
                 let e = inner.results.entry(server.id.clone()).or_default();
                 e.real = Some(LastResult::Failed { reason: why });
                 e.tested_at = Some(now_ms());
+                inner.learned(&server.id, super::udp::Seen::Failed);
                 self.persist_later(&inner, &[RESULTS]);
             }
             drop(inner);
@@ -101,7 +102,10 @@ impl Daemon {
             (tests, opts, judge)
         };
         let Ok((_, bin)) = self.cores.active_binary() else { return };
-        if tests.is_empty() || !idle().await {
+        if tests.is_empty() {
+            return self.connect_over_dns(failed, asked).await;
+        }
+        if !idle().await {
             return;
         }
         self.push_log("info", "app", format!("{} didn't answer, so TunRay is testing {} other server(s)", failed.name, tests.len()));
@@ -122,7 +126,7 @@ impl Daemon {
             .collect();
         let Some((next, _)) = crate::resilience::best_answer(failed, &answers) else {
             self.push_log("warning", "app", "No other server that fits the switching rules answered".into());
-            return;
+            return self.connect_over_dns(failed, asked).await;
         };
         if !idle().await {
             return;

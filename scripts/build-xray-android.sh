@@ -7,8 +7,8 @@
 # Needs Go 1.27.5 and $NDK pointing at NDK r28c. scripts/stage-android.sh checks the results against the pinned sums.
 # Those were made on Windows: the Linux and Mac compilers leave another tag in the files, so theirs don't match.
 set -euo pipefail
-version=26.11.9
-commit=676eaf66f8f05d4d558ee7a74b4736623d3feeb9
+version=26.12.31
+commit=b1ed35bdafa1625a8764fe8df95009fc66df0841
 cd "$(dirname "$0")/.."
 out=${XRAY_ANDROID:-core/cores-android}
 mkdir -p "$out"

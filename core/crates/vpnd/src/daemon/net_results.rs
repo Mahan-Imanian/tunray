@@ -123,6 +123,7 @@ impl Daemon {
             }
             let ids: std::collections::HashSet<String> = inner.profiles.iter().map(|p| p.id.clone()).collect();
             nr.keep_only(&ids, &mut inner.results);
+            inner.udp = Default::default();
             self.persist_in(&inner, &[RESULTS]);
             // Still locked, so an older copy can't be written over a newer one.
             self.save_net_results(&nr);

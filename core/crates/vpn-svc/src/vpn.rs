@@ -1664,8 +1664,7 @@ fn after_live_next(server_answers: bool, firewall: bool, elapsed: Duration) -> A
 
 /// The addresses and port of the server a running config dials.
 fn server_of(cfg: &serde_json::Value) -> (Vec<std::net::IpAddr>, u16) {
-    let o = &cfg["outbounds"][0];
-    let s = [&o["settings"]["vnext"][0], &o["settings"]["servers"][0]].into_iter().find(|s| s.is_object()).unwrap_or(&serde_json::Value::Null);
+    let s = &cfg["outbounds"][0]["settings"];
     let port = s["port"].as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0);
     let host = s["address"].as_str().unwrap_or_default();
     let ips = match host.trim_matches(['[', ']']).parse() {

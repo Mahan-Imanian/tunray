@@ -92,6 +92,26 @@ pub enum Request {
     GetState,
     Import {
         source: ImportSource,
+        /// The group made by hand the servers go to. It is made if it isn't there. A subscription keeps its own group.
+        #[serde(default)]
+        group: Option<String>,
+    },
+    /// Makes an empty group. Replies with `{ "name": name }`.
+    CreateGroup {
+        name: String,
+    },
+    RenameGroup {
+        name: String,
+        to: String,
+    },
+    /// Removes a group that isn't a subscription's, with its servers.
+    RemoveGroup {
+        name: String,
+    },
+    /// Moves servers to a group that isn't a subscription's, and makes it if it isn't there. Replies with `{ "name": name }`.
+    MoveServers {
+        ids: Vec<String>,
+        group: String,
     },
     /// Lists the supported desktop clients installed on this PC. Replies with a list of DetectedApp.
     DetectApps,
@@ -103,7 +123,11 @@ pub enum Request {
         kind: TestKind,
         concurrency: Option<usize>,
     },
-    CancelTest,
+    /// Stops the test of one group, or without one every test.
+    CancelTest {
+        #[serde(default)]
+        group: Option<String>,
+    },
     /// Download speed through the live connection. Replies with a SpeedResult.
     SpeedTestCurrent,
     /// Whether anything on the internet answers, asked without a server. Replies with `{"answers": bool}`.
@@ -438,6 +462,9 @@ pub struct ServerView {
     /// The country sites see through it, once read. Two letters, such as DE.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country: Option<String>,
+    /// How reliably it worked on this network, from 0 to 1. Missing before its first test there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steady: Option<f32>,
     /// Its address, for a guess at its country before that. Not for WARP, whose address says nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
@@ -487,6 +514,9 @@ pub struct WarpView {
     /// Its address, when that isn't one of WARP's usual ones.
     #[serde(default)]
     pub address: String,
+    /// The server it is reached through, so it comes out in another country.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub through: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -669,6 +699,18 @@ pub struct TestingView {
     /// The engine started this run on its own schedule (Retest in the background), not the user.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub background: bool,
+    /// The groups that still have servers to test.
+    #[serde(default)]
+    pub groups: Vec<GroupTestView>,
+}
+
+/// How far the test of one group is. A test that waits for another kind to end has nothing done yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GroupTestView {
+    pub group: String,
+    pub kind: TestKind,
+    pub done: usize,
+    pub total: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -730,12 +772,27 @@ pub struct Snapshot {
     pub rule_count: usize,
     #[serde(default)]
     pub subs: Vec<SubView>,
+    /// Groups made by hand, also the empty ones.
+    #[serde(default)]
+    pub groups: Vec<String>,
     /// The automatic WARP setup, kept after it ends until the next one.
     #[serde(default)]
     pub warp_scan: Option<WarpScanView>,
     /// The WARP scout on this network. None while the network isn't known.
     #[serde(default)]
     pub scout: Option<ScoutView>,
+    /// The country WARP comes out in when the user picked another than their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warp_country: Option<String>,
+    /// The server TunRay would connect to itself, from what worked on this network and others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best: Option<String>,
+    /// UDP doesn't get through on this network, so servers over TCP go first.
+    #[serde(default)]
+    pub no_udp: bool,
+    /// The same, and no server the user has works without UDP.
+    #[serde(default)]
+    pub only_udp: bool,
     /// The user's own country, set by hand or read over the direct connection. None while it isn't known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_country: Option<String>,
@@ -960,17 +1017,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stopping_a_test_with_or_without_a_group() {
+        let all: Request = serde_json::from_str(r#"{"type":"cancel_test"}"#).unwrap();
+        assert!(matches!(all, Request::CancelTest { group: None }));
+        let one: Request = serde_json::from_str(r#"{"type":"cancel_test","group":"Work"}"#).unwrap();
+        assert!(matches!(one, Request::CancelTest { group: Some(g) } if g == "Work"));
+    }
+
+    #[test]
     fn import_sources_old_and_new_forms() {
         let old: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"v2rayn"}}"#).unwrap();
-        assert!(matches!(old, Request::Import { source: ImportSource::V2rayn { path: None } }));
+        assert!(matches!(old, Request::Import { source: ImportSource::V2rayn { path: None }, group: None }));
         let app: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"app","app":"nekoray","path":"D:\nekoray"}}"#).unwrap();
-        assert!(matches!(app, Request::Import { source: ImportSource::App { app, path: Some(_) } } if app == "nekoray"));
+        assert!(matches!(app, Request::Import { source: ImportSource::App { app, path: Some(_) }, .. } if app == "nekoray"));
         let bare: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"app","app":"clash"}}"#).unwrap();
-        assert!(matches!(bare, Request::Import { source: ImportSource::App { path: None, .. } }));
+        assert!(matches!(bare, Request::Import { source: ImportSource::App { path: None, .. }, .. }));
         let file: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"file","name":"a.ovpn","base64":""}}"#).unwrap();
-        assert!(matches!(file, Request::Import { source: ImportSource::File { siblings, .. } } if siblings.is_empty()));
+        assert!(matches!(file, Request::Import { source: ImportSource::File { siblings, .. }, .. } if siblings.is_empty()));
         let with: Request = serde_json::from_str(r#"{"type":"import","source":{"from":"file","name":"a.ovpn","base64":"","siblings":[{"name":"ca.crt","base64":"eA=="}]}}"#).unwrap();
-        assert!(matches!(with, Request::Import { source: ImportSource::File { siblings, .. } } if siblings[0].name == "ca.crt"));
+        assert!(matches!(with, Request::Import { source: ImportSource::File { siblings, .. }, .. } if siblings[0].name == "ca.crt"));
         let detect: Request = serde_json::from_str(r#"{"type":"detect_apps"}"#).unwrap();
         assert!(matches!(detect, Request::DetectApps));
         let export: Request = serde_json::from_str(r#"{"type":"export_links","ids":["a","b"]}"#).unwrap();
