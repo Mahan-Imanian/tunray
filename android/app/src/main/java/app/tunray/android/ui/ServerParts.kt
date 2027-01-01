@@ -104,7 +104,7 @@ internal fun Results(server: Server, testing: String?, onDelay: () -> Unit, onSp
 private fun Stat(label: String, value: String, note: String, color: androidx.compose.ui.graphics.Color?, modifier: Modifier, running: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Column(
-        modifier.squish(press).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        modifier.squish(press).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clay(RoundedCornerShape(20.dp), false)
             .clickable(press, null, enabled = enabled, role = Role.Button, onClickLabel = t("Test again")) { onClick() }
             .padding(14.dp, 10.dp).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(1.dp),
@@ -123,7 +123,7 @@ private fun Stat(label: String, value: String, note: String, color: androidx.com
 internal fun ShareTile(text: String, @DrawableRes icon: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Column(
-        modifier.squish(press).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        modifier.squish(press).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clay(RoundedCornerShape(20.dp), false)
             .clickable(press, null, role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(8.dp, 10.dp),
         Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {

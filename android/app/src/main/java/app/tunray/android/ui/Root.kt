@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -61,10 +62,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -74,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -171,14 +178,19 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
         val wide = maxWidth >= 840.dp || rail && low
         val safe = WindowInsets.safeDrawing.asPaddingValues()
         val side = LocalLayoutDirection.current
-        val size = labelSize(if (rail) RAIL - 8.dp else maxWidth / 4 - 8.dp)
+        val size = labelSize(if (rail) RAIL - 8.dp else (minOf(maxWidth - 32.dp, BAR) - 8.dp) / 4 - 4.dp)
         val bar = grown(64.dp, 1.25f)
+        // The bar floats over the page, as close to the edge as a gesture bar allows.
+        val foot = maxOf(WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() + 4.dp, 14.dp)
+        val page = rememberBackdrop()
         val room = if (rail) {
             PaddingValues(safe.calculateStartPadding(side) + RAIL, safe.calculateTopPadding(), safe.calculateEndPadding(side), safe.calculateBottomPadding())
         } else {
-            PaddingValues(safe.calculateStartPadding(side), safe.calculateTopPadding(), safe.calculateEndPadding(side), WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() + bar)
+            PaddingValues(safe.calculateStartPadding(side), safe.calculateTopPadding(), safe.calculateEndPadding(side), foot + bar)
         }
-        CompositionLocalProvider(LocalRoom provides room, LocalNotes provides model.notes, LocalTrays provides trays, LocalContentColor provides MaterialTheme.colorScheme.onBackground) { Behind(trays.any) { content(wide) } }
+        CompositionLocalProvider(LocalRoom provides room, LocalNotes provides model.notes, LocalTrays provides trays, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            Box(Modifier.fillMaxSize().under(page).background(MaterialTheme.colorScheme.background)) { Behind(trays.any) { content(wide) } }
+        }
         val home = model.tab == Tab.Home && model.pages.isEmpty()
         val typing = typing()
         KeyboardClosed(typing)
@@ -199,10 +211,17 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
                 Arrangement.spacedBy(if (low) 0.dp else 8.dp),
             ) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.fillMaxWidth().heightIn(min = if (low) 56.dp else 68.dp)) { model.open(i.tab) } }
         } else {
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(fill).padding(start = safe.calculateStartPadding(side), end = safe.calculateEndPadding(side), bottom = navigation.calculateBottomPadding())
-                    .height(bar).padding(horizontal = 8.dp).selectableGroup(),
-            ) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.weight(1f).fillMaxHeight()) { model.open(i.tab) } }
+            if (!home) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(foot + bar + 12.dp).background(Brush.verticalGradient(0f to MaterialTheme.colorScheme.background.copy(alpha = 0f), 1f to MaterialTheme.colorScheme.background)))
+            val at by animateFloatAsState(tabs().indexOfFirst { it.tab == model.tab }.toFloat(), spring(.78f, 420f), label = "place")
+            val rtl = side == LayoutDirection.Rtl
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(start = safe.calculateStartPadding(side) + 16.dp, end = safe.calculateEndPadding(side) + 16.dp, bottom = foot)
+                    .widthIn(max = BAR).fillMaxWidth().height(bar).then(if (LocalInk.current.dark) Modifier.dropShadow(CircleShape, Shadow(18.dp, Color.Black.copy(alpha = .5f), offset = DpOffset(0.dp, 6.dp))) else Modifier)
+                    .glass(bar / 2, page).padding(4.dp).selectableGroup(),
+            ) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(.25f).graphicsLayer { translationX = at * this.size.width * if (rtl) -1 else 1 }.raised(CircleShape))
+                Row(Modifier.fillMaxSize()) { for (i in tabs()) TabItem(i, model.tab == i.tab, size, Modifier.weight(1f).fillMaxHeight(), false) { model.open(i.tab) } }
+            }
         }
         TrayHost(trays, model.notes)
     }
@@ -214,6 +233,7 @@ private fun Behind(over: Boolean, content: @Composable () -> Unit) =
     Box(if (over) Modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup().clearAndSetSemantics {} else Modifier) { content() }
 
 private val RAIL = 88.dp
+private val BAR = 480.dp
 
 @Composable
 private fun Screen(where: String, model: AppModel, wide: Boolean) = when (where) {
@@ -250,7 +270,7 @@ private fun labelSize(room: Dp): TextUnit {
 private fun depth(where: String) = Tab.entries.indexOfFirst { it.name == where }.takeIf { it >= 0 } ?: Tab.entries.size
 
 @Composable
-private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifier, onClick: () -> Unit) {
+private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifier, pill: Boolean = true, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
     val shown by animateFloatAsState(if (on) 1f else 0f, spring(.8f, Spring.StiffnessMediumLow), label = "tab")
@@ -260,16 +280,16 @@ private fun TabItem(info: TabInfo, on: Boolean, size: TextUnit, modifier: Modifi
         Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(grown(56.dp, 1.25f), grown(32.dp, 1.25f)).drawBehind {
+            if (!pill) Modifier.size(grown(24.dp, 1.25f)) else Modifier.size(grown(56.dp, 1.25f), grown(32.dp, 1.25f)).drawBehind {
                 val room = this.size
                 val w = room.width * (.5f + .5f * shown)
                 drawRoundRect(back, Offset((room.width - w) / 2, 0f), Size(w, room.height), CornerRadius(room.height / 2), alpha = shown.coerceIn(0f, 1f))
             },
             Alignment.Center,
-        ) { Icon(painterResource(if (on) info.picked else info.icon), null, Modifier.size(grown(22.dp, 1.25f)), tint = if (on) scheme.onPrimaryContainer else scheme.onSurfaceVariant) }
+        ) { Icon(painterResource(if (on) info.picked else info.icon), null, Modifier.size(grown(if (pill) 22.dp else 24.dp, 1.25f)), tint = if (!pill) if (on) scheme.primary else scheme.onSurface else if (on) scheme.onPrimaryContainer else scheme.onSurfaceVariant) }
         Text(
             info.label, style = if (on) MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight(750)) else MaterialTheme.typography.labelSmall, fontSize = size, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
-            color = if (on) scheme.onSurface else scheme.onSurfaceVariant,
+            color = if (on && !pill) scheme.primary else if (on || !pill) scheme.onSurface else scheme.onSurfaceVariant,
         )
     }
 }

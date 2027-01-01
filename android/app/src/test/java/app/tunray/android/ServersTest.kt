@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -145,6 +146,8 @@ class ServersTest {
 
     private fun row(name: String) = compose.onNode(hasText(name) and hasClickAction())
 
+    private fun arrow(name: String) = compose.onNodeWithContentDescription("Expand, $name")
+
     private fun top(name: String) = row(name).getUnclippedBoundsInRoot().top
 
     @Test fun `rows change places as results come in`() {
@@ -168,13 +171,17 @@ class ServersTest {
         assertTrue(top("one") < top("two"))
     }
 
-    @Test fun `a tap on a server connects and shows it on Home`() {
+    @Test fun `a tap connects, the arrow only opens`() {
         var connects = 0
         model.onConnect = { connects++ }
         val s = Snapshot(listOf(server("one", 100), server("two", 200)))
         app.tunray.android.engine.Engine.state.value = s
         compose.setContent { TunRayTheme(false) { Column { NotesHost(model.notes, true); ServersContent(model, s, Status.Off, Pick()) } } }
-        compose.onNodeWithText("two").performClick()
+        arrow("two").performClick()
+        compose.waitForIdle()
+        assertEquals("opening it does not connect", 0, connects)
+        compose.onNodeWithContentDescription("Test two").assertExists()
+        row("two").performClick()
         assertEquals(Pick("A", "two"), Prefs.pick.value)
         assertEquals(1, connects)
         assertEquals(Tab.Home, model.tab)
@@ -242,11 +249,12 @@ class ServersTest {
         assertEquals(1, ended)
     }
 
-    @Test fun `a tap on a ping tests that server where it stands`() {
+    @Test fun `an open server is tested where it stands`() {
         Engine.asked = emptyMap()
         var s by mutableStateOf(Snapshot(listOf(server("one", 100), server("two", 200), server("three", null))))
         compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
-        fun top(name: String) = compose.onNodeWithText(name).getUnclippedBoundsInRoot().top
+        arrow("one").performClick()
+        compose.waitForIdle()
         val before = top("one")
         compose.onNodeWithContentDescription("Test one").performClick()
         assertEquals(setOf("one"), Engine.asked["real"]?.keys)
@@ -262,11 +270,13 @@ class ServersTest {
         assertTrue("then it takes its place", top("one") > top("two"))
     }
 
-    @Test fun `a group is tested from its header`() {
+    @Test fun `a group is tested from its tab`() {
         Engine.asked = emptyMap()
         val s = Snapshot(listOf(server("one", 100), server("two", null), server("three", 30, "B")))
         compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
-        compose.onNodeWithContentDescription("Test A").performClick()
+        compose.onNode(hasText("A") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Test this group").performClick()
         assertEquals(setOf("one", "two"), Engine.asked["real"]?.keys)
     }
 
@@ -281,10 +291,12 @@ class ServersTest {
 
     @Test fun `filters count and show their servers`() {
         val s = Snapshot(listOf(server("one", 100), server("two", -1), server("three", null)))
-        compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
-        compose.onAllNodesWithText("No answer", substring = true)[0].performClick()
-        compose.onNodeWithText("two").assertExists()
-        compose.onNodeWithText("one").assertDoesNotExist()
+        compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { ServersContent(model, s, Status.Off, Pick()) } } }
+        compose.onNodeWithContentDescription("Sort", substring = true).performClick()
+        compose.onNodeWithText("No answer  ", substring = true).performClick()
+        compose.waitForIdle()
+        row("two").assertExists()
+        row("one").assertDoesNotExist()
         compose.onNodeWithText("Remove", substring = true).assertIsDisplayed()
     }
 
@@ -294,7 +306,7 @@ class ServersTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(50)
         compose.onNodeWithText("s01").assertDoesNotExist()
         compose.onNodeWithContentDescription("Sort", substring = true).performClick()
-        compose.onNodeWithText("Name").performClick()
+        compose.onNodeWithText("By name").performClick()
         compose.onNodeWithText("s01").assertIsDisplayed()
     }
 
@@ -302,6 +314,7 @@ class ServersTest {
         val s = Snapshot(listOf(server("one", 100), server("two", 200, "Beta")))
         compose.setContent { TunRayTheme(false) { ServersContent(model, s, Status.Off, Pick()) } }
         compose.onNodeWithContentDescription("Search servers").performClick()
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("Search servers").performTextInput("bet")
         compose.onNodeWithText("two").assertExists()
         compose.onNodeWithText("one").assertDoesNotExist()
@@ -329,8 +342,8 @@ class ServersTest {
         compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { if (model.adding) app.tunray.android.ui.AddSheet(model) } } }
         model.findWarp()
         compose.waitForIdle()
-        compose.onNodeWithText("Scan automatically").assertExists()
-        compose.onNodeWithText(t("Set it up by hand")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onNodeWithContentDescription("Scan automatically").assertExists()
+        compose.onNodeWithContentDescription(t("Set it up by hand")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitForIdle()
         compose.onNodeWithText(t("Set up WARP by hand")).assertExists()
     }

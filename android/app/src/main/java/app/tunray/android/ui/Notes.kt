@@ -59,6 +59,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -152,6 +153,7 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
         onGone()
     }
     val fill = if (top) scheme.background else if (LocalOnSheet.current) scheme.surfaceContainerHighest else scheme.surfaceContainer
+    val dark = LocalInk.current.dark
     val bad = note.tone == Tone.Bad
     Row(
         (if (top) Modifier.widthIn(max = 460.dp) else Modifier.widthIn(max = 640.dp).fillMaxWidth())
@@ -163,12 +165,17 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
                 translationY = at.value.y * away + if (top) 0f else (1 - open.value) * size.height
                 if (!top) alpha = (1 - hypot(at.value.x, at.value.y) / 260.dp.toPx()).coerceIn(0f, 1f)
                 shape = if (top) Unfold(open.value, 48.dp.toPx()) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                shadowElevation = 10.dp.toPx() * if (top) open.value.coerceIn(0f, 1f) else 1f
+                if (dark) shadowElevation = 10.dp.toPx() * if (top) open.value.coerceIn(0f, 1f) else 1f
                 ambientShadowColor = Color.Black.copy(alpha = .5f)
                 spotShadowColor = Color.Black.copy(alpha = .5f)
                 clip = true
             }
-            .background(fill)
+            .drawBehind {
+                if (dark) return@drawBehind drawRect(fill)
+                // Without a shadow around it, its own light and shade set it apart from the page.
+                val shown = if (top) open.value.coerceIn(0f, 1f) else 1f
+                drawRect(Brush.verticalGradient(listOf(lerp(fill, Color.White, shown), lerp(fill, Color(0xFFD3E8E3), shown))))
+            }
             .pointerInput(note) { detectTapGestures { onGone() } }
             .pointerInput(note) {
                 // The top edge is close, so a swipe up has little room.

@@ -313,7 +313,7 @@ private fun Body(a: Asked, back: Boolean, modifier: Modifier) = CompositionLocal
                     if (a.note != null) Prose(a.note, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 }
                 if (a.closes) Box(Modifier.size(48.dp), Alignment.Center) {
-                    Box(Modifier.size(36.dp).background(scheme.surfaceContainerHighest, CircleShape))
+                    Box(Modifier.size(36.dp).raised(CircleShape))
                     IconAction(if (back) R.drawable.ic_arrow_left else R.drawable.ic_x_mark, if (back) t("Back") else t("Close"), glyph = 20.dp, onClick = a.onClose)
                 }
             }

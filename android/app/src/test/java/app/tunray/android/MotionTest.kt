@@ -172,7 +172,7 @@ class MotionTest {
     }
 
     @Test
-    fun `every try fills a square of its protocol`() {
+    fun `the WARP ring swells where an address answers`() {
         compose.mainClock.autoAdvance = false
         var tries by mutableStateOf(0)
         val began = System.currentTimeMillis() - 5_000

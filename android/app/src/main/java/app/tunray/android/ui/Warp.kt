@@ -51,7 +51,6 @@ import app.tunray.android.engine.Snapshot
 import app.tunray.android.engine.WarpScan
 import app.tunray.android.iso
 import app.tunray.android.ms
-import app.tunray.android.speed
 import app.tunray.android.t
 import kotlinx.coroutines.delay
 
@@ -65,18 +64,23 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, byHa
     val scan = last.takeIf { mine }
     val times by Engine.warpTimes.collectAsState()
     val feel = rememberFeel()
-    val open = scan?.lanes.orEmpty().count { it.bestMs != null }
+    val open = scan?.lanes.orEmpty().sumOf { l -> l.tries.count { it } }
     val felt = remember { intArrayOf(open) }
     LaunchedEffect(open) {
         if (open > felt[0]) feel.step()
         felt[0] = open
+    }
+    val ran = remember { booleanArrayOf(false) }
+    LaunchedEffect(scan?.stage) {
+        if (ran[0] && scan?.stage == "done") feel.done()
+        ran[0] = scan?.running == true
     }
     fun search() = model.run {
         mine = true
         Engine.request("scan_warp")
     }
     Column(modifier, Arrangement.spacedBy(12.dp)) {
-        WarpBoard(scan, times = times)
+        WarpBoard(scan, times = times, small = byHand == null)
         AnimatedContent(
             if (scan?.running == true) "run" else scan?.stage.orEmpty(), label = "warp",
             transitionSpec = { (fadeIn(tween(200, 80)) togetherWith fadeOut(tween(100))) using SizeTransform(false) { _, _ -> tween(260, easing = Ease) } },
@@ -91,17 +95,14 @@ fun WarpButton(model: AppModel, s: Snapshot, modifier: Modifier = Modifier, byHa
                 }
                 when {
                     stage == "run" -> QuietButton(t("Cancel"), Modifier.fillMaxWidth(), R.drawable.ic_x_mark) { model.run { Engine.request("cancel_warp_scan") } }
-                    stage == "done" && found.isNotEmpty() -> {
-                        if (found.size > 1) Panel {
-                            for (f in found) SettingRow(iso(wayName(f.lane)), note = listOfNotNull(iso(ms(f.ms)), f.upload?.let { t("{speed} up", "speed" to iso(speed(it))) }).joinToString(" · "), trailing = { Glyph(R.drawable.ic_power, tint = MaterialTheme.colorScheme.primary) }) { use(f.id) }
-                        }
-                        MainButton(t("Connect"), Modifier.fillMaxWidth(), icon = R.drawable.ic_power) { use(found.first().id) }
-                        QuietButton(t("Search again"), Modifier.fillMaxWidth(), R.drawable.ic_arrow_path) { search() }
-                    }
+                    stage == "done" && found.isNotEmpty() -> Duo(Half(R.drawable.ic_power, t("Connect")) { use(found.first().id) }, Half(R.drawable.ic_arrow_path, t("Search again")) { search() })
                     else -> {
-                        if (stage == "failed") Prose(if (scan?.error == "keys") noKeys(s.servers.any { it.warp == null }) else t("Nothing got through on this network. Try again later, or on another network."), Modifier.padding(4.dp).semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error)
-                        MainButton(if (stage == "failed") t("Try again") else t("Scan automatically"), Modifier.fillMaxWidth(), icon = R.drawable.ic_magnifying_glass) { search() }
-                        if (byHand != null) QuietButton(t("Set it up by hand"), Modifier.fillMaxWidth(), R.drawable.ic_adjustments_vertical, onClick = byHand)
+                        if (stage == "failed" && scan?.error == "keys") Prose(noKeys(s.servers.any { it.warp == null }), Modifier.padding(4.dp).semantics { liveRegion = LiveRegionMode.Polite }, MaterialTheme.colorScheme.error)
+                        val again = stage == "failed"
+                        if (byHand != null) Duo(
+                            Half(if (again) R.drawable.ic_arrow_path else R.drawable.ic_magnifying_glass, if (again) t("Try again") else t("Scan"), if (again) t("Try again") else t("Scan automatically")) { search() },
+                            Half(R.drawable.ic_adjustments_vertical, t("By hand"), t("Set it up by hand"), onClick = byHand),
+                        ) else MainButton(if (again) t("Try again") else t("Scan automatically"), Modifier.fillMaxWidth(), icon = R.drawable.ic_magnifying_glass) { search() }
                     }
                 }
             }

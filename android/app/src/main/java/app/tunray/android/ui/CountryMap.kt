@@ -83,6 +83,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 data class View(val x: Float, val y: Float, val zoom: Float)
@@ -223,6 +224,7 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
     LaunchedEffect(Unit) { if (World.map == null) withContext(Dispatchers.Default) { World.load(context.assets) } }
     val ink = LocalInk.current
     val still by Prefs.reduceMotion.collectAsState()
+    val feel = rememberFeel()
     val live = status == Status.On && !failed
     val way = when {
         failed -> Track.Cut
@@ -300,6 +302,7 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
             to = aim
             // A map that is still on its way keeps its pace and only slows down at the end.
             part.animateTo(1f, tween((550 + apart(start.view, view)).coerceAtMost(1500f).toInt(), easing = if (moving) LinearOutSlowInEasing else FastOutSlowInEasing))
+            if (country != null && !still) feel.land()
         }
         val now = { if (part.value >= 1f) to else glide(before, to, part.value) }
         val settled = { ((part.value - .6f) / .4f).coerceIn(0f, 1f) }
@@ -333,6 +336,11 @@ fun CountryMap(servers: List<Server>, here: String?, home: String?, race: Race?,
             val (v, at) = now()
             val middle = at * density
             val shade = if (ink.dark) .34f else .13f
+            // The country in use lights the land around it.
+            if (tide.value > 0f && country != null) pin().let { p ->
+                val reach = 170.dp.toPx()
+                drawCircle(Brush.radialGradient(0f to ink.live.top.copy(alpha = (if (ink.dark) .30f else .22f) * tide.value), 1f to ink.live.top.copy(alpha = 0f), center = p, radius = reach), reach, p)
+            }
             if (shown.value < 1f) last?.let { drawRaised(it, v, middle, rise, top, lit, side, shade, 1 - shown.value) }
             scene?.let { drawRaised(it, v, middle, rise, top, lit, side, shade, shown.value) }
             val sea = lerp(ink.rest.sea, ink.live.sea, tide.value)
@@ -418,6 +426,18 @@ private fun Route(way: Track, from: () -> Offset, to: () -> Offset, color: Color
     val still by Prefs.reduceMotion.collectAsState()
     val open by animateFloatAsState(if (way == Track.Open) 1f else 0f, if (still) snap() else tween(if (way == Track.Open) 500 else 400, easing = FastOutSlowInEasing), label = "route")
     val run = pulse(1500, if (way == Track.Broken) 2000 else 700, way == Track.Reaching || way == Track.Broken)
+    // Two lights go over a way that has just opened. Then it rests, and nothing on the map has to be drawn again.
+    val pass = remember { Animatable(1f) }
+    LaunchedEffect(way == Track.Open, still) {
+        pass.snapTo(1f)
+        if (way != Track.Open || still) return@LaunchedEffect
+        delay(450)
+        repeat(2) {
+            pass.snapTo(0f)
+            pass.animateTo(1f, tween(1300, easing = FastOutSlowInEasing))
+            delay(250)
+        }
+    }
     val ground = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
     val line = remember { Line() }
@@ -463,7 +483,12 @@ private fun Route(way: Track, from: () -> Offset, to: () -> Offset, color: Color
             }
             else -> {}
         }
-        if (open > 0f) draw(0f, end * open, if (way == Track.Open) color else primary, solid)
+        if (open > 0f) {
+            val tone = if (way == Track.Open) color else primary
+            drawPath(line.piece(0f, end * open), tone.copy(alpha = .16f), style = Stroke(11.dp.toPx(), cap = StrokeCap.Round))
+            draw(0f, end * open, tone, solid)
+            if (pass.value < 1f) comet(line, start + (end - start + 46.dp.toPx()) * pass.value, start, end, lerp(tone, Color.White, .55f))
+        }
     }
 }
 

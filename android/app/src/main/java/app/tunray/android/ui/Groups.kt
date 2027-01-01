@@ -70,6 +70,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import app.tunray.android.Prefs
 import app.tunray.android.engine.Outcome
 import kotlin.math.PI
@@ -271,7 +272,8 @@ fun Rolling(text: String, style: TextStyle, modifier: Modifier = Modifier) {
     val ink = LocalContentColor.current
     val measurer = rememberTextMeasurer(1)
     val density = LocalDensity.current
-    val look = style.tabular
+    // Each digit takes its own width, since large ones spaced alike look apart.
+    val look = style.copy(letterSpacing = (-.02).em)
     val glyphs = remember(look, density) { HashMap<Char, TextLayoutResult>() }
     fun glyph(c: Char) = glyphs.getOrPut(c) { measurer.measure(c.toString(), look, maxLines = 1, softWrap = false) }
     var before by remember { mutableStateOf(text) }

@@ -93,16 +93,16 @@ the APK with. When TunRay updates itself it always gets the universal APK.
 
 For Cloudflare WARP, open **Add servers** and pick **Free WARP from
 Cloudflare**. The first screen offers the same when you have no servers yet.
-Choose **Scan automatically** or **Set it up by hand**.
-While it looks, the panel says about how long is left, learned from the searches
-on your phone. Four steps fill in turn: keys, search, check and data, and each
-says how long it took. Below, WireGuard, HTTP/2 and HTTP/3 are tried at once.
-Every address is a square that fills when it answered, and the fastest protocol
-stands out.
+Choose **Scan** or **By hand**.
+While it looks, a ring shows how far it is and about how long is left, learned
+from the searches on your phone. Each quarter of the ring is a step: getting
+keys, searching, checking the best and testing data. WireGuard, HTTP/2 and
+HTTP/3 are tried at once, and the ring swells where an address answered. Below
+it stand the best pings, with the fastest protocol in colour.
 You can close the panel: the search goes
 on, Home shows it, and a message tells you how it ended. When a WARP server
 doesn't connect and TunRay looks for another way in by itself, Home shows that
-too. **Set it up by hand** adds a WARP server with the
+too. **By hand** adds a WARP server with the
 transport, address and port you choose, without looking.
 
 ## Testing and managing servers
@@ -139,10 +139,8 @@ transport, address and port you choose, without looking.
   Nothing moves while your finger is on the list.
 - The bar at the top of **Servers** shows the server in use and connects or
   disconnects.
-- Tap a server's ping, or **Test** on one that has none yet, to test only that
-  server. The result shows in its row, which moves to its new place a moment
-  later. You can tap several in a row. The signal icon next to a group's name tests
-  that group.
+- The arrow at the end of a server opens **Test ping** and its menu below it.
+  The result shows in its row, which moves to its new place a moment later.
 - **Test all** tests the delay of every server, and **Speed** the download
   speed of the ones that answered. Before it tests the speed of several servers
   it says how much data that can use.
@@ -151,8 +149,10 @@ transport, address and port you choose, without looking.
 - The row under it shows all, working or untested servers, the ones that gave no
   answer, or one group. **No answer** can also remove those servers. While one
   group is shown, **Fastest** and the tests are for that group.
-- Tap a server to connect to it. While connected, TunRay moves to it. On a wide
-  tablet a tap shows its details, with **Connect** below them.
+- Tap a server to connect to it. While connected, TunRay moves to it. Only the
+  arrow opens a server without connecting. A tap on the one in use opens it too,
+  and never disconnects. On a wide tablet a tap shows a server's details, with
+  **Connect** below them.
 - Long-press a server to select several, or choose **Select all** in a group's
   menu. You can then test their delay or
   speed, copy their links, or remove them together.

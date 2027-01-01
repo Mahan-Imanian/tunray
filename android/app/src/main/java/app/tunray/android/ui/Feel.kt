@@ -39,6 +39,7 @@ private enum class Touch(val sign: Int, vararg val beats: Beat) {
     Press(HapticFeedbackConstants.CONTEXT_CLICK, Beat(PRIMITIVE_CLICK, .7f)),
     Release(HapticFeedbackConstants.CONTEXT_CLICK, Beat(PRIMITIVE_CLICK, .5f), Beat(PRIMITIVE_QUICK_FALL, .35f, 20)),
     Found(HapticFeedbackConstants.SEGMENT_TICK, Beat(PRIMITIVE_TICK, .45f), Beat(PRIMITIVE_TICK, .8f, 70)),
+    Land(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, Beat(PRIMITIVE_TICK, .3f)),
     Done(HapticFeedbackConstants.CONFIRM, Beat(PRIMITIVE_QUICK_RISE, .5f), Beat(PRIMITIVE_CLICK, 1f, 10)),
     Refused(HapticFeedbackConstants.REJECT, Beat(PRIMITIVE_CLICK, .8f), Beat(PRIMITIVE_CLICK, .55f, 110)),
 }
@@ -54,6 +55,7 @@ class Feel(private val view: View) {
     fun step() = play(Touch.Step)
     fun edge() = play(Touch.Edge)
     fun found() = play(Touch.Found)
+    fun land() = play(Touch.Land)
     fun done() = play(Touch.Done)
     fun refused() = play(Touch.Refused)
 

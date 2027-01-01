@@ -60,26 +60,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -222,8 +221,8 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
         val bar = 56.dp
         val map = @Composable { modifier: Modifier, covered: Dp ->
             Box(modifier) {
-                CountryMap(h.s.servers, focus.country.takeIf { h.race == null || h.status == Status.On }, h.home, h.race, h.status, failed, top + bar, covered, Modifier.fillMaxSize()) { model.use(Pick(it.group, it.id)) }
-                TopRow(model, h, pick, Modifier.padding(start = if (low) 8.dp else 16.dp, top = top, end = 12.dp + if (list) 0.dp else end).height(bar), mark = !low)
+                CountryMap(h.s.servers, focus.country.takeIf { h.race == null || h.status == Status.On }, h.home, h.race, h.status, failed, top + bar, covered, Modifier.fillMaxSize().then(if (low) Modifier else Modifier.under(chart))) { model.use(Pick(it.group, it.id)) }
+                if (!low) CompositionLocalProvider(LocalBackdrop provides chart) { TopRow(model, h, pick, Modifier.padding(start = 16.dp, top = top, end = 16.dp + if (list) 0.dp else end).height(bar), true) } else TopRow(model, h, pick, Modifier.padding(start = 8.dp, top = top, end = 12.dp + end).height(bar), mark = false)
             }
         }
         if (low) {
@@ -233,38 +232,26 @@ fun HomeContent(model: AppModel, wide: Boolean, h: HomeState) {
             }
             return@BoxWithConstraints
         }
-        val quick = when {
-            list || none -> 0
-            maxHeight >= 800.dp -> 2
-            maxHeight >= 700.dp -> 1
-            else -> 0
-        }
-        val most = maxHeight - top - bar - 24.dp
+        val quick = !list && !none && maxHeight >= 740.dp
+        val foot = bottom + 10.dp
+        val most = maxHeight - top - bar - foot - 24.dp
+        // The panel's own height is only known once it's laid out.
+        var tall by rememberSaveable { mutableFloatStateOf(400f) }
+        val density = LocalDensity.current
+        val chart = rememberBackdrop()
         Row(Modifier.fillMaxSize().padding(start = start)) {
-            Column(Modifier.weight(1f)) {
-                map(Modifier.weight(1f).fillMaxWidth(), LAP)
-                Box(Modifier.heightIn(max = most).over(LAP).fillMaxWidth().clip(RoundedCornerShape(topStart = LAP, topEnd = LAP)).background(MaterialTheme.colorScheme.background).edge(LocalInk.current.pinEdge.let { it.copy(alpha = it.alpha * .4f) }), Alignment.TopCenter) {
-                    Foot(model, h, focus, pick, none, failed, false, quick > 0, Modifier.widthIn(max = 620.dp).fillMaxWidth(), PaddingValues(16.dp, 18.dp, 16.dp, bottom + 16.dp), quick == 2)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                map(Modifier.fillMaxSize(), tall.dp + foot)
+                CompositionLocalProvider(LocalOnGlass provides true, LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = foot).widthIn(max = 620.dp).fillMaxWidth().heightIn(max = most)
+                            .onSizeChanged { tall = with(density) { it.height.toDp().value } }.glass(38.dp, chart, true),
+                    ) { Foot(model, h, focus, pick, none, failed, false, quick, Modifier.fillMaxWidth(), PaddingValues(14.dp, 18.dp, 14.dp, 14.dp)) }
                 }
             }
             if (list) Nearby(model, h, pick, Modifier.width(400.dp).fillMaxHeight().background(MaterialTheme.colorScheme.background).padding(start = 8.dp, top = top + 8.dp, end = end + 16.dp), bottom + 16.dp)
         }
     }
-}
-
-private val LAP = 28.dp
-
-private fun Modifier.edge(color: Color) = drawWithContent {
-    drawContent()
-    val r = LAP.toPx()
-    clipRect(bottom = r) { drawRoundRect(color, Offset(0f, .5f.dp.toPx()), Size(size.width, size.height + r), CornerRadius(r), Stroke(1.dp.toPx())) }
-}
-
-/** Draws this over the foot of what stands before it. */
-private fun Modifier.over(by: Dp) = layout { item, room ->
-    val lap = by.roundToPx()
-    val p = item.measure(room.copy(maxHeight = room.maxHeight + if (room.hasBoundedHeight) lap else 0))
-    layout(p.width, (p.height - lap).coerceAtLeast(0)) { p.place(0, -lap) }
 }
 
 @Composable
@@ -286,7 +273,7 @@ private fun Answer(model: AppModel, h: HomeState) {
 
 @Composable
 private fun TopRow(model: AppModel, h: HomeState, pick: Pick, modifier: Modifier, mark: Boolean) = Capped(1.3f) {
-    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (mark) Glyph(R.drawable.ic_mark, size = 28.dp)
         Spacer(Modifier.weight(1f))
         val group = h.s.servers.firstOrNull { it.id == h.s.conn.liveId }?.group ?: h.s.servers.firstOrNull { it.id == pick.server }?.group ?: pick.group
@@ -295,12 +282,12 @@ private fun TopRow(model: AppModel, h: HomeState, pick: Pick, modifier: Modifier
         if (plan != null) {
             val press = remember { MutableInteractionSource() }
             Box(Modifier.squish(press).clickable(press, null, onClickLabel = t("Servers"), role = Role.Button) { model.open(Tab.Servers) }.semantics(mergeDescendants = true) {}.height(48.dp), Alignment.Center) {
-                Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.background).heightIn(min = 40.dp).padding(start = 11.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { PlanWords(plan, true) }
+                Row(Modifier.glass(24.dp).heightIn(min = 48.dp).padding(start = 13.dp, end = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { PlanWords(plan, true) }
             }
         }
         val press = remember { MutableInteractionSource() }
         Box(Modifier.squish(press).size(48.dp).clickable(press, null, role = Role.Button) { model.adding = true }.clearAndSetSemantics { contentDescription = t("Add servers") }, Alignment.Center) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background), Alignment.Center) { Glyph(R.drawable.ic_plus, size = 22.dp) }
+            Box(Modifier.size(48.dp).glass(24.dp), Alignment.Center) { Glyph(R.drawable.ic_plus, size = 24.dp) }
         }
     }
 }
@@ -326,7 +313,7 @@ internal fun daysWords(days: Long) = when {
 
 /** Everything under the map. Where it doesn't all fit it scrolls, and the main button never does. */
 @Composable
-private fun Foot(model: AppModel, h: HomeState, focus: Focus, pick: Pick, none: Boolean, failed: Boolean, low: Boolean, quick: Boolean, modifier: Modifier, room: PaddingValues, titled: Boolean = false) {
+private fun Foot(model: AppModel, h: HomeState, focus: Focus, pick: Pick, none: Boolean, failed: Boolean, low: Boolean, quick: Boolean, modifier: Modifier, room: PaddingValues) {
     if (none) return Start(model, h.s, low, modifier, room)
     val pinned = low || largeText()
     val problem = when {
@@ -341,9 +328,9 @@ private fun Foot(model: AppModel, h: HomeState, focus: Focus, pick: Pick, none: 
             Head(model, h, focus, problem != null, Modifier.padding(side))
             Middle(model, h, focus, problem, Modifier.padding(side))
         }
-        val rest: @Composable ColumnScope.() -> Unit = { if (quick) Quick(model, h, focus, pick, titled, side) }
+        val rest: @Composable ColumnScope.() -> Unit = { if (quick) Quick(model, h, focus, pick, side) }
         if (pinned) {
-            Column(Modifier.weight(1f, fill = low).fadeEnd(scroll).verticalScroll(scroll), Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f, fill = low).fadeFoot(scroll).verticalScroll(scroll), Arrangement.spacedBy(12.dp)) {
                 words()
                 if (!failed) Actions(model, h, focus, pick, false, quick, Modifier.padding(side))
                 rest()
@@ -372,10 +359,9 @@ private fun Head(model: AppModel, h: HomeState, focus: Focus, trouble: Boolean, 
             )
             val shown = focus.shown ?: focus.best.takeIf { focus.idle }
             val delay = if (h.status == Status.On) h.s.health.lastOrNull()?.ms ?: h.s.conn.verifiedMs else shown?.real.answered.takeIf { focus.idle }
-            if (delay != null) DelayPill(delay)
+            if (delay != null) Told(delay)
         }
         FlowRow(Modifier.heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            if (focus.shown != null && focus.country != null) Flag(focus.country, grown(20.dp))
             // The time it took is told where it says something for the connection.
             val took = model.took?.takeIf { h.status == Status.On && it < 3000 }
             State(h, trouble, took)
@@ -387,19 +373,15 @@ private fun Head(model: AppModel, h: HomeState, focus: Focus, trouble: Boolean, 
 }
 
 @Composable
-private fun DelayPill(delay: Int) {
+private fun Told(delay: Int) {
     val said = t("Delay") + ", " + ms(delay)
-    Row(
-        Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 36.dp).padding(horizontal = 12.dp).clearAndSetSemantics { contentDescription = said },
-        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) {
-        Bars(delay)
-        Figure(ms(delay), MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), if (delay >= SLOW) LocalInk.current.slow else LocalContentColor.current)
+    Box(Modifier.heightIn(min = 36.dp).clearAndSetSemantics { contentDescription = said }, Alignment.Center) {
+        Figure(ms(delay), MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp), if (delay >= SLOW) LocalInk.current.slow else LocalContentColor.current)
     }
 }
 
 @Composable
-private fun Figure(value: String, style: TextStyle, color: Color = LocalContentColor.current) = CompositionLocalProvider(LocalContentColor provides color, LocalLayoutDirection provides LayoutDirection.Ltr) {
+internal fun Figure(value: String, style: TextStyle, color: Color = LocalContentColor.current) = CompositionLocalProvider(LocalContentColor provides color, LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(Modifier, Arrangement.spacedBy(4.dp)) {
         Rolling(value.substringBefore(' '), style, Modifier.alignByBaseline())
         Text(value.substringAfter(' ', ""), Modifier.alignByBaseline(), color = if (color == MaterialTheme.colorScheme.onSurface || color == MaterialTheme.colorScheme.onBackground) MaterialTheme.colorScheme.onSurfaceVariant else color, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
@@ -522,17 +504,20 @@ private fun Middle(model: AppModel, h: HomeState, focus: Focus, problem: Message
 internal val SLOT = 92.dp
 
 @Composable
-private fun Card(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(20.dp), content: @Composable BoxScope.() -> Unit) =
-    Box(modifier.heightIn(min = SLOT).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer), content = content)
+private fun Card(modifier: Modifier = Modifier, shape: Shape = TILE, content: @Composable BoxScope.() -> Unit) =
+    Box(modifier.heightIn(min = SLOT).clip(shape).background(if (LocalInk.current.dark) tileFill() else Color.White.copy(alpha = .55f)).clay(shape, false), content = content)
+
+/** Its corner follows the panel's, 14 dp further in. */
+private val TILE = RoundedCornerShape(24.dp)
 
 @Composable
 private fun Pair(first: @Composable (Modifier, Shape) -> Unit, second: @Composable (Modifier, Shape) -> Unit) {
-    if (largeText()) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(JOIN)) {
-        first(Modifier.fillMaxWidth(), stackedShape(true, false, 20.dp, 8.dp))
-        second(Modifier.fillMaxWidth(), stackedShape(false, true, 20.dp, 8.dp))
-    } else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(JOIN)) {
-        first(Modifier.weight(1f).fillMaxHeight(), joinedShape(true, false, 20.dp))
-        second(Modifier.weight(1f).fillMaxHeight(), joinedShape(false, true, 20.dp))
+    if (largeText()) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        first(Modifier.fillMaxWidth(), TILE)
+        second(Modifier.fillMaxWidth(), TILE)
+    } else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) {
+        first(Modifier.weight(1f).fillMaxHeight(), TILE)
+        second(Modifier.weight(1f).fillMaxHeight(), TILE)
     }
 }
 
@@ -648,7 +633,7 @@ private fun Trouble(model: AppModel, problem: Message) {
     val scheme = MaterialTheme.colorScheme
     val body = firstSentence(problem.body).orEmpty().let { if (canPass(model)) joined(it, t("The button below lets TunRay try ways past it.")) else if (problem.tried) joined(it, triedAll()) else it }
     Row(
-        Modifier.fillMaxWidth().squish(press).clip(RoundedCornerShape(20.dp)).background(scheme.errorContainer).clickable(press, null, onClickLabel = t("Details"), role = Role.Button) { open = true }
+        Modifier.fillMaxWidth().squish(press).clip(TILE).background(scheme.errorContainer).clickable(press, null, onClickLabel = t("Details"), role = Role.Button) { open = true }
             .heightIn(min = SLOT).padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
@@ -700,19 +685,24 @@ private fun SpeedCard(model: AppModel, h: HomeState) {
 @Composable
 private fun MainRow(model: AppModel, h: HomeState, focus: Focus, modifier: Modifier) = Capped(1.3f) {
     val scheme = MaterialTheme.colorScheme
-    val high = if (LocalWindowInfo.current.containerDpSize.height < 800.dp) 60.dp else 68.dp
+    val high = if (LocalWindowInfo.current.containerDpSize.height < 800.dp) 58.dp else 62.dp
     val filter = focus.idle && h.broken == null && canPass(model)
-    val fill by animateColorAsState(if (focus.idle) scheme.primary else scheme.surfaceContainerHighest, tween(400, easing = FastOutSlowInEasing), label = "main")
-    val ink by animateColorAsState(if (focus.idle) scheme.onPrimary else scheme.onSurface, tween(400, easing = FastOutSlowInEasing), label = "main ink")
+    val ink by animateColorAsState(if (focus.idle) scheme.onPrimary else scheme.surface, tween(400, easing = FastOutSlowInEasing), label = "main ink")
     val feel = rememberFeel()
     val press = steady(focus.idle) {
         if (focus.idle) feel.press() else feel.release()
         // Connecting the same way would only fail again on a network that filters.
         if (filter) model.passFilters() else if (focus.idle) model.connect() else model.onDisconnect()
     }
-    JoinedButton(true, true, high / 2, fill, ink, modifier.padding(vertical = 4.dp).fillMaxWidth().heightIn(min = high).testTag("main"), onClick = press) {
-        Glyph(if (filter) R.drawable.ic_funnel else if (h.status == Status.Connecting) R.drawable.ic_x_mark else if (h.status == Status.Blocked) R.drawable.ic_arrow_path else R.drawable.ic_power, Modifier.padding(start = 20.dp))
-        Fit(if (filter) t("Get past the filter") else actionName(h.status), MaterialTheme.typography.titleLarge, Modifier.padding(end = 20.dp))
+    val source = remember { MutableInteractionSource() }
+    Row(
+        modifier.squish(source).tinted(focus.idle).fillMaxWidth().clickable(source, null, role = Role.Button, onClick = press).heightIn(min = high).testTag("main"),
+        Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides ink) {
+            Glyph(if (filter) R.drawable.ic_funnel else if (h.status == Status.Connecting) R.drawable.ic_x_mark else if (h.status == Status.Blocked) R.drawable.ic_arrow_path else R.drawable.ic_power, Modifier.padding(start = 20.dp))
+            Fit(if (filter) t("Get past the filter") else actionName(h.status), MaterialTheme.typography.titleLarge, Modifier.padding(end = 20.dp))
+        }
     }
 }
 
@@ -769,68 +759,60 @@ private fun Actions(model: AppModel, h: HomeState, focus: Focus, pick: Pick, fai
     val feel = rememberFeel()
     Capped(1.3f) {
         // Room for two lines on a phone, so a longer label in one state doesn't move the button above.
-        val high = if (LocalWindowInfo.current.containerDpSize.width < 600.dp) 72.dp else 64.dp
-        Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(JOIN)) {
-            all.forEachIndexed { i, a ->
-                JoinedButton(i == 0, i == all.lastIndex, 20.dp, MaterialTheme.colorScheme.surfaceContainer, LocalContentColor.current, Modifier.weight(1f).fillMaxHeight().heightIn(min = high), a.label, a.enabled, { feel.step(); a.onClick() }) {
-                    ActionFace(a.icon, a.text, MaterialTheme.colorScheme.onSurfaceVariant, a.working)
-                }
-            }
-        }
+        val high = if (LocalWindowInfo.current.containerDpSize.width < 600.dp && !largeText()) 80.dp else 76.dp
+        Row(modifier.fillMaxWidth()) { for (a in all) Round(a, Modifier.weight(1f).heightIn(min = high)) { feel.step(); a.onClick() } }
     }
     speeds?.let { ids -> SpeedSheet(ids, s.servers.any { it.real?.ok == true }, { speeds = null }) { model.test(it, "speed") } }
+}
+
+/** An action as a round button with its name under it. All icons stand in one line, however long the names are. */
+@Composable
+private fun Round(a: Action, modifier: Modifier, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    Column(
+        modifier.squish(press).clickable(press, null, a.enabled, role = Role.Button, onClick = onClick).graphicsLayer { alpha = if (a.enabled) 1f else .5f }.clearAndSetSemantics { contentDescription = a.label },
+        Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(52.dp).raised(CircleShape), Alignment.Center) { if (a.working) Reaching() else Glyph(a.icon, size = 24.dp) }
+        Fit(a.text, MaterialTheme.typography.labelMedium)
+    }
 }
 
 /** The servers worth a speed test, the quickest first: the ones that answered, or all of them while none is tested. */
 internal fun quickest(s: Snapshot) = s.servers.usable().let { all -> all.filter { it.real?.ok == true }.byDelay().ifEmpty { all } }.map { it.id }
 
 @Composable
-private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, titled: Boolean, side: PaddingValues) {
+private fun Quick(model: AppModel, h: HomeState, focus: Focus, pick: Pick, side: PaddingValues) {
     val here = (focus.shown ?: focus.best)?.id
     val fastest = !focus.idle || pick.server != null
     val best = remember(h.s.servers, here, fastest, focus.best) { quickOf(h.s.servers, setOfNotNull(here, focus.best?.id.takeIf { fastest })) }
     if (best.isEmpty() && (!fastest || focus.best == null || focus.best.id == here)) return
     Column {
-        if (titled) Row(Modifier.fillMaxWidth().padding(side).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(t("Quick switch"), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            val press = remember { MutableInteractionSource() }
-            Row(Modifier.squish(press).clickable(press, null, role = Role.Button) { model.open(Tab.Servers) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-                    Text(t("All {n}", "n" to h.s.servers.size), style = MaterialTheme.typography.labelLarge)
-                    Glyph(R.drawable.ic_chevron_right_mini, size = 18.dp)
-                }
-            }
-        }
         val row = rememberLazyListState()
         val first = best.firstOrNull()?.id
         // A card that comes in before the others stays in view, unless the row was scrolled by hand.
         val scrolled = remember { booleanArrayOf(false) }
         LaunchedEffect(row) { snapshotFlow { row.isScrollInProgress }.collect { if (!it) scrolled[0] = row.canScrollBackward } }
         LaunchedEffect(first, fastest) { if ((h.race != null || !scrolled[0]) && !row.isScrollInProgress) row.requestScrollToItem(0) }
-        // The first coin lines up with the panels above it.
-        val wide = hopWidth()
-        val apart = (wide - coinSize(titled)) / 2
-        LazyRow(Modifier.fillMaxWidth(), row, contentPadding = LocalLayoutDirection.current.let { way -> PaddingValues(start = (side.calculateStartPadding(way) - apart).coerceAtLeast(0.dp), end = (side.calculateEndPadding(way) - apart).coerceAtLeast(0.dp)) }) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Five fit where the text isn't large. The rest are a swipe away.
+        val wide = maxOf((maxWidth - 16.dp) / 5, 52.dp * LocalDensity.current.fontScale)
+        LazyRow(Modifier.fillMaxWidth(), row, contentPadding = PaddingValues(horizontal = 8.dp)) {
             // Connect already goes there while nothing else is picked.
             if (fastest) item("fastest") {
-                Hop(Modifier.width(wide), focus.best, h.race, titled, true) { model.use(Pick(focus.scope)) }
+                Hop(Modifier.width(wide), focus.best, h.race, true) { model.use(Pick(focus.scope)) }
             }
             items(best, { it.id }) { server ->
-                Hop(Modifier.width(wide).animateItem(tween(200), spring(.75f, 300f), tween(120)), server, h.race, titled, false) { model.use(Pick(server.group, server.id)) }
+                Hop(Modifier.width(wide).animateItem(tween(200), spring(.75f, 300f), tween(120)), server, h.race, false) { model.use(Pick(server.group, server.id)) }
             }
+        }
         }
     }
 }
 
-/** Every place in Quick switch is this wide, with room for the longest delay at the system's text size. */
-@Composable
-private fun hopWidth() = maxOf(76.dp, 50.dp * LocalDensity.current.fontScale + 20.dp)
-
-private fun coinSize(tall: Boolean) = if (tall) 56.dp else 48.dp
-
 /** A place one tap away, as the coin it is on the map, with its delay under it. [lead] is the fastest of all, and the only one with a name. */
 @Composable
-private fun Hop(modifier: Modifier, server: Server?, race: Race?, tall: Boolean, lead: Boolean, onClick: () -> Unit) {
+private fun Hop(modifier: Modifier, server: Server?, race: Race?, lead: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val ink = LocalInk.current
@@ -838,7 +820,7 @@ private fun Hop(modifier: Modifier, server: Server?, race: Race?, tall: Boolean,
     val feel = rememberFeel()
     val waiting = race != null && !race.speed && !race.over && if (lead) race.answered.isEmpty() else race.answered.none { it.id == server?.id } && server?.id !in race.failed
     val delay = server?.real.answered
-    val size = coinSize(tall)
+    val size = 48.dp
     val turn = round(1100, waiting)
     val edge = scheme.primary
     Column(
@@ -852,13 +834,15 @@ private fun Hop(modifier: Modifier, server: Server?, race: Race?, tall: Boolean,
             },
             Alignment.Center,
         ) {
-            if (lead) Box(Modifier.size(size).clip(CircleShape).background(scheme.primary), Alignment.Center) { Glyph(R.drawable.ic_bars, size = size * .44f, tint = scheme.onPrimary) }
+            if (lead) Box(Modifier.size(size).tinted(), Alignment.Center) { Glyph(R.drawable.ic_bars, size = size * .44f, tint = scheme.onPrimary) }
             else if (server != null) Coin(server, size)
         }
-        val shown by animateFloatAsState(if (waiting) 0f else 1f, tween(180), label = "delay")
-        Text(delay?.let { iso(ms(it)) } ?: "–", Modifier.padding(top = 2.dp).graphicsLayer { alpha = shown }, if (server?.real?.failed == true) scheme.error else if (delay == null) scheme.onSurfaceVariant else if (delay >= SLOW) ink.slow else scheme.onSurface, style = type.labelMedium.tabular, maxLines = 1, softWrap = false)
-        // The word keeps its line free under the others too. An empty line is lower in some scripts, and the panel would jump.
-        Text(t("Fastest"), Modifier.wrapContentWidth(unbounded = true), if (lead) scheme.primary else Color.Transparent, style = type.labelMedium, maxLines = 1, softWrap = false)
+        val shown by animateFloatAsState(if (waiting && !lead) 0f else 1f, tween(180), label = "delay")
+        Text(
+            if (lead) t("Fastest") else delay?.let { iso(ms(it)) } ?: "–", Modifier.padding(top = 2.dp).graphicsLayer { alpha = shown }.wrapContentWidth(unbounded = true),
+            if (lead) scheme.onSurface else if (server?.real?.failed == true) scheme.error else if (delay == null) scheme.onSurfaceVariant else if (delay >= SLOW) ink.slow else scheme.onSurface,
+            style = type.labelMedium.tabular, maxLines = 1, softWrap = false,
+        )
     }
 }
 

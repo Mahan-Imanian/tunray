@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -95,6 +96,8 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
@@ -172,7 +175,8 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, max: Dp = 720.dp, action
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         if (onBack != null) IconAction(R.drawable.ic_arrow_left, t("Back"), onClick = onBack)
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall, maxLines = if (onBack == null) 1 else 2, overflow = TextOverflow.Ellipsis, autoSize = WholeWords((if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall).fontSize.value))
+        val style = if (onBack == null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = style, maxLines = if (onBack == null) 1 else 2, overflow = TextOverflow.Ellipsis, autoSize = WholeWords(style.fontSize.value))
         actions()
     }
 }
@@ -183,11 +187,20 @@ val LocalCell = compositionLocalOf<Color?> { null }
 /** Rows that belong together: each has its own ground, with a thin gap to the next, and the corners are round only at the ends. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, fill: Color = if (LocalOnSheet.current) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, content: @Composable ColumnScope.() -> Unit) =
-    CompositionLocalProvider(LocalCell provides fill) { Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), Arrangement.spacedBy(JOIN), content = content) }
+    CompositionLocalProvider(LocalCell provides fill) { Column(modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).clay(RoundedCornerShape(26.dp), false), content = content) }
 
-/** The ground of one row in a [Panel]. */
+/** The ground of one row in a [Panel], with a thin line above every row but the first. */
 @Composable
-fun Modifier.cell(): Modifier = LocalCell.current?.let { clip(RoundedCornerShape(4.dp)).background(it) } ?: this
+fun Modifier.cell(): Modifier {
+    val fill = LocalCell.current ?: return this
+    var first by remember { mutableStateOf(true) }
+    val line = MaterialTheme.colorScheme.onSurface.copy(alpha = .08f)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return onPlaced { first = it.positionInParent().y < 1f }.background(fill).drawBehind {
+        val inset = 18.dp.toPx()
+        if (!first) drawRect(line, Offset(if (rtl) 0f else inset, 0f), Size(size.width - inset, 1.dp.toPx()))
+    }
+}
 
 val LocalOnSheet = staticCompositionLocalOf { false }
 
@@ -197,7 +210,7 @@ fun SearchField(query: String, hint: String, label: String, modifier: Modifier =
     val focus = LocalFocusManager.current
     val style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
     if (query.isNotEmpty()) BackHandler { onChange(""); focus.clearFocus() }
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clay(RoundedCornerShape(28.dp), false).padding(start = 18.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Glyph(R.drawable.ic_magnifying_glass, size = 22.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         BasicTextField(
             query, onChange, Modifier.weight(1f).typed().padding(horizontal = 12.dp).semantics { contentDescription = label },
@@ -252,7 +265,10 @@ fun TwoColumns(first: @Composable ColumnScope.() -> Unit, second: @Composable Co
 }
 
 @Composable
-fun <T> PickSheet(title: String, note: String?, options: List<Pair<T, String>>, selected: T, onClose: () -> Unit, onPick: (T) -> Unit) = Sheet(onClose, title, note) {
+fun <T> PickSheet(title: String, note: String?, options: List<Pair<T, String>>, selected: T, onClose: () -> Unit, onPick: (T) -> Unit) = Sheet(onClose, title, note) { Picks(options, selected, onClose, onPick) }
+
+@Composable
+fun <T> Picks(options: List<Pair<T, String>>, selected: T, onClose: () -> Unit, onPick: (T) -> Unit) {
     val feel = rememberFeel()
     Panel(Modifier.padding(horizontal = 16.dp).selectableGroup()) {
         for ((value, label) in options) {
@@ -274,7 +290,7 @@ fun <T> PickSheet(title: String, note: String?, options: List<Pair<T, String>>, 
 
 @Composable
 fun SectionTitle(text: String, first: Boolean = false) = Text(
-    text, Modifier.padding(start = 4.dp, top = if (first) 8.dp else 24.dp, bottom = 8.dp).semantics { heading() },
+    text, Modifier.padding(start = 16.dp, top = if (first) 8.dp else 24.dp, bottom = 8.dp).semantics { heading() },
     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
@@ -340,30 +356,26 @@ fun largeText() = LocalDensity.current.fontScale > 1.4f
 fun <T> Choices(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
     val feel = rememberFeel()
     val scheme = MaterialTheme.colorScheme
-    val choices: @Composable (Boolean, Modifier) -> Unit = { column, slot ->
-        options.forEachIndexed { i, (value, label) ->
+    val choices: @Composable (Modifier) -> Unit = { slot ->
+        for ((value, label) in options) {
             val on = value == selected
             val press = remember(value) { MutableInteractionSource() }
-            val round by animateDpAsState(if (on) 22.dp else 8.dp, spring(.8f, Spring.StiffnessMedium), label = "round")
-            val fill by animateColorAsState(if (on) scheme.onSurface else scheme.surfaceContainerHighest, tween(180, easing = Ease), label = "fill")
-            val first = i == 0
-            val last = i == options.lastIndex
             Box(
-                slot.focusRing(press).background(fill, if (column) stackedShape(first, last, 22.dp, round) else joinedShape(first, last, 22.dp, press, round))
+                slot.focusRing(press).then(if (on) Modifier.chosen(RoundedCornerShape(24.dp)) else Modifier)
                     .selectable(on, press, null, role = Role.RadioButton) { if (!on) feel.step(); onPick(value) }.heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp),
                 Alignment.Center,
             ) {
-                Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = if (on) scheme.surface else scheme.onSurface)
+                Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = if (on) chosenInk() else scheme.onSurfaceVariant)
             }
         }
     }
     val style = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
     val longest = remember(options, style, measurer) { options.flatMap { it.second.split(' ') }.maxOf { measurer.measure(it, style).size.width } }
-    BoxWithConstraints(modifier.fillMaxWidth().selectableGroup()) {
-        val room = with(LocalDensity.current) { (maxWidth - JOIN * (options.size - 1)).roundToPx() / options.size - 12.dp.roundToPx() }
-        if (largeText() || longest > room) Column(verticalArrangement = Arrangement.spacedBy(JOIN)) { choices(true, Modifier.fillMaxWidth()) }
-        else Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(JOIN)) { choices(false, Modifier.weight(1f).fillMaxHeight()) }
+    BoxWithConstraints(modifier.fillMaxWidth().background(scheme.onSurface.copy(alpha = .07f), RoundedCornerShape(27.dp)).padding(3.dp).selectableGroup()) {
+        val room = with(LocalDensity.current) { maxWidth.roundToPx() / options.size - 12.dp.roundToPx() }
+        if (largeText() || longest > room) Column { choices(Modifier.fillMaxWidth()) }
+        else Row(Modifier.height(IntrinsicSize.Min)) { choices(Modifier.weight(1f).fillMaxHeight()) }
     }
 }
 
@@ -449,7 +461,7 @@ private class PressNode(private var source: InteractionSource, private var ring:
 fun QuietButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     Button(
-        onClick, modifier.squish(press).heightIn(min = 48.dp), enabled, RoundedCornerShape(50),
+        onClick, modifier.squish(press).heightIn(min = 48.dp).clay(CircleShape, false), enabled, CircleShape,
         ButtonDefaults.buttonColors(MaterialTheme.colorScheme.surfaceContainerHighest, if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface),
         contentPadding = PaddingValues(16.dp, 10.dp), interactionSource = press,
     ) { ButtonLabel(text, icon) }
@@ -529,6 +541,14 @@ fun Modifier.fadeEnd(scroll: ScrollState, color: Color = MaterialTheme.colorSche
             drawLine(edge, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx(), alpha = left)
         }
     }
+}
+
+/** Fades the bottom of a column on glass, where no colour could cover it. */
+fun Modifier.fadeFoot(scroll: ScrollState) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val h = 24.dp.toPx()
+    val left = (scroll.maxValue - scroll.value).coerceIn(0, h.toInt()) / h
+    if (left > 0) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1 - left)), size.height - h, size.height), blendMode = BlendMode.DstIn)
 }
 
 /** Fades what scrolls away at the top, so it slides under what stands there and isn't cut off. [gone] is how far it went, in pixels. */

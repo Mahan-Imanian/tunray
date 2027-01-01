@@ -399,8 +399,6 @@
   "Nothing got through": "هیچ راهی باز نبود",
   "Usually takes": "معمولا طول میکشد",
   "About {n} s": "حدود {n} ثانیه",
-  "{n} addresses tried, {ok} answered": "{n} آدرس امتحان شد، {ok} جواب داد",
-  "Up to {n} at once over 3 protocols": "تا {n} آدرس همزمان با ۳ پروتکل",
   "Keys": "کلید",
   "Check": "بررسی",
   "Data": "داده",
@@ -410,5 +408,17 @@
   "TunRay is free. If it helps you, you can buy its developer a coffee.": "TunRay رایگان است. اگر به کارتان میاید، میتوانید سازنده آن را به یک قهوه مهمان کنید.",
   "Buy me a coffee": "مرا به یک قهوه مهمان کنید",
   "A backup file holds your servers' passwords in plain text. TunRay only writes it when you ask, and never sends it anywhere.": "فایل پشتیبان رمز سرورها را بدون رمزنگاری در خود دارد. TunRay فقط وقتی شما بخواهید آن را میسازد و هرگز جایی نمیفرستد.",
-  "Custom test address": "آدرس تست دلخواه"
+  "Custom test address": "آدرس تست دلخواه",
+  "Test ping": "تست پینگ",
+  "Test all {n}": "تست هر {n}",
+  "By ping": "بر اساس پینگ",
+  "By speed": "بر اساس سرعت",
+  "By name": "بر اساس نام",
+  "Which servers": "کدام سرورها",
+  "Find the fastest WARP": "یافتن سریعترین WARP",
+  "WireGuard, HTTP/2 and HTTP/3 together": "WireGuard، HTTP/2 و HTTP/3 با هم",
+  "{n} addresses tried": "{n} آدرس امتحان شد",
+  "Try another network": "شبکه دیگری را امتحان کنید",
+  "Scan": "جستجو",
+  "By hand": "دستی"
 }
