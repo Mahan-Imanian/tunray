@@ -214,7 +214,8 @@ Russian sites.
 ### Get through on filtered networks
 
 TunRay can set up free Cloudflare WARP with one button, so you can start without
-a server of your own. WARP changes your IP address but not the country sites
+a server of your own, as long as your network lets it get keys from Cloudflare.
+WARP changes your IP address but not the country sites
 see. When a server fails a test, TunRay tries splitting the first message or
 showing the network a site it allows, and keeps what works.
 
@@ -303,7 +304,7 @@ are the outside services it can contact besides your servers and subscriptions:
 |---|---|---|
 | The test address | In every test, and directly when a connection fails | To see whether a connection works |
 | Cloudflare | After each connect, and in tests | To read the address and country sites see, and check that data flows |
-| Cloudflare | When you set up WARP or run a speed test | Keys, and test data |
+| Cloudflare | When you set up WARP or run a speed test | Keys, and test data. If your network blocks the key request, TunRay sends it through one of your working servers. |
 | Google and Cloudflare | In VPN mode, while the kill switch is on, and when a subscription's address can't be found | To look up names |
 | Cloudflare, Google and Quad9 | Directly, when a connection fails | To tell whether your internet, your network or the server is the problem |
 | Telegram, YouTube, Instagram, OpenAI | Only when you click **Check services** | To see whether they open |

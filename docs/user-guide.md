@@ -632,6 +632,11 @@ longer where little gets through, and uses up to about 10 MB. A picture shows
 each try leaving this PC and stopping at your network or reaching Cloudflare.
 You can close the panel while it looks, and the result waits there.
 
+If your network blocks the request for keys, TunRay sends it through one of your
+servers that passed a test in the last day, so Cloudflare sees that server's
+address. With no such server, set WARP up once on another network, such as a phone
+hotspot. TunRay keeps the keys.
+
 What works is saved in the group **WARP**: the best one, and a spare of the
 other kind when both WireGuard and HTTP/2 or HTTP/3 got through. Press
 **Connect** to use the best one. It looks past the VPN while one is connected,
