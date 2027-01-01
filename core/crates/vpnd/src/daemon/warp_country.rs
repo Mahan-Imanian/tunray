@@ -3,6 +3,7 @@
 //! The country WARP comes out in. Cloudflare gives WARP an address of the country the connection comes from and has no
 //! setting for another, so another country takes one of the user's own servers there, with WARP reached through it.
 
+use vpn_core::antifilter::Step;
 use vpn_core::model::{Profile, Protocol};
 use vpn_core::{chain, country, warp};
 use vpn_ipc::{ConnPhase, LastResult};
@@ -16,15 +17,21 @@ impl Inner {
     }
 
     /// The server `p` is reached through so it comes out in the picked country: the fastest that works, then one that
-    /// wasn't tested, then the rest. None for WARP in the user's own country, or when there is no server for it.
+    /// wasn't tested, then the rest. None for WARP in the user's own country, or when there is no server for it. The
+    /// server is dialled directly then, so one that goes through an entry itself can't do it.
     pub(super) fn warp_carrier(&self, p: &Profile) -> Option<&Profile> {
         let code = self.warp_country()?;
         let o = warp::Options::of(p)?;
         let known = self.known_countries.lock().unwrap_or_else(|e| e.into_inner());
         let udp = o.wireguard || !o.http2;
         let place = |x: &Profile| known.read(&x.id).or_else(|| country::named(&x.name));
+        let entered = |x: &Profile| match chain::own(x) {
+            Some(o) => o.always || self.results.get(&x.id).is_some_and(|r| r.split == Some(Step::Entry)),
+            None => self.subs.iter().any(|s| s.name == x.group && s.entry.is_some()),
+        };
         self.profiles
             .iter()
+            .filter(|x| !entered(x))
             .filter(|x| warp::Options::of(x).is_none() && chain::can_carry(x, p) && !(udp && matches!(x.protocol, Protocol::Http { .. })))
             .filter(|x| place(x).as_deref() == Some(code))
             .min_by_key(|x| match self.results.get(&x.id).and_then(|r| r.real.as_ref()) {
@@ -80,8 +87,8 @@ mod tests {
         let daemon = Daemon::new(d.clone(), vpn_core::xray::core::CoreStore::new(d.join("cores")));
         let keys = warp::Keys { private_key: "k".into(), public_key: "p".into(), address: vec!["172.16.0.2/32".into()], reserved: vec![] };
         let w = warp::profile(&keys, "WARP", &warp::Options { http2: true, ..Default::default() });
-        let (slow, fast, fr) = (server(1, "Germany 1"), server(2, "Germany 2"), server(3, "France"));
-        let http = vpn_core::parse::parse_link("http://203.0.113.4:8080#Japan").unwrap();
+        let (slow, fast, fr) = (server(1, "DE-1"), server(2, "DE-2"), server(3, "FR-3"));
+        let http = Profile { protocol: Protocol::Http { user: None, pass: None }, ..server(4, "JP-4") };
         let mut inner = daemon.inner.lock().await;
         inner.profiles = vec![w.clone(), slow.clone(), fast.clone(), fr.clone(), http.clone()];
         let ok = |ms| Results { real: Some(LastResult::Ok { ms }), ..Default::default() };
@@ -96,6 +103,14 @@ mod tests {
         // A country read through a server counts more than its name.
         daemon.learn_country(&fast.id, "FR");
         assert_eq!(through(&inner, &w), Some(slow.id.clone()));
+
+        // One with an entry of its own would be dialled around it, also when that entry is gone.
+        for entry in [&fr.id, "gone"] {
+            let i = inner.profiles.iter().position(|p| p.id == slow.id).unwrap();
+            chain::set_own(&mut inner.profiles[i], Some(&chain::Own { id: entry.to_string(), always: true }));
+            assert_eq!(through(&inner, &w), None);
+            assert_eq!(chain::missing_entry(&inner.ready(&w)), Some("DE"));
+        }
 
         inner.settings.warp_country = "JP".into();
         assert_eq!(through(&inner, &w), Some(http.id.clone()));
