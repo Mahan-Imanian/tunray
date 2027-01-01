@@ -7,6 +7,7 @@ use std::time::Duration;
 
 /// How long a VPN gets to disconnect.
 const GONE_IN: Duration = Duration::from_secs(8);
+const LOOK_AGAIN: Duration = Duration::from_millis(500);
 
 pub struct Other {
     pub label: String,
@@ -42,6 +43,17 @@ pub fn is_admin(uid: u32) -> bool {
 #[cfg(any(target_os = "linux", test))]
 fn in_admin_group(groups: &str) -> bool {
     groups.split_whitespace().any(|g| matches!(g, "sudo" | "wheel" | "admin"))
+}
+
+/// `find`, with a second look when a VPN is connected but doesn't take all traffic. It may have just connected, and its
+/// routes come after its adapter.
+pub fn look() -> Vec<Other> {
+    let found = find();
+    if !found.is_empty() || !vpn_core::netenv::adapters().is_ok_and(|l| l.iter().any(vpn_core::netenv::vpn_connected)) {
+        return found;
+    }
+    std::thread::sleep(LOOK_AGAIN);
+    find()
 }
 
 /// The connected VPNs that take all traffic. One that only leads to some networks, such as Tailscale without an exit
@@ -100,7 +112,7 @@ pub fn end(list: &[Other]) -> Vec<String> {
     loop {
         // An unreadable list says nothing, so it counts as still connected.
         let up = vpn_core::netenv::adapters().ok();
-        let still = |o: &&Other| up.as_ref().is_none_or(|l| l.iter().any(|a| a.name == o.adapter && a.up));
+        let still = |o: &&Other| up.as_ref().is_none_or(|l| l.iter().any(|a| a.name == o.adapter && a.up)) || o.off.as_ref().is_some_and(still_running);
         let left: Vec<String> = list.iter().filter(still).map(|o| o.label.clone()).collect();
         if left.is_empty() || t0.elapsed() >= GONE_IN {
             return left;
@@ -110,7 +122,13 @@ pub fn end(list: &[Other]) -> Vec<String> {
 }
 
 #[cfg(windows)]
-use win::turn_off;
+use win::{still_running, turn_off};
+
+/// Nothing of these VPNs outlives their adapter.
+#[cfg(not(windows))]
+fn still_running(_: &Off) -> bool {
+    false
+}
 
 #[cfg(not(windows))]
 fn turn_off(off: &Off) -> anyhow::Result<()> {
@@ -199,6 +217,13 @@ mod win {
         let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT).ok()?;
         let state = manager.open_service(&service, ServiceAccess::QUERY_STATUS).ok()?.query_status().ok()?.current_state;
         (state == ServiceState::Running).then_some(Off::Service(service))
+    }
+
+    /// A WireGuard tunnel can block other traffic until its service is gone, a moment after its adapter.
+    pub fn still_running(off: &Off) -> bool {
+        let Off::Service(name) = off else { return false };
+        let Ok(manager) = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT) else { return false };
+        manager.open_service(name, ServiceAccess::QUERY_STATUS).is_ok_and(|s| s.query_status().is_ok_and(|st| st.current_state != ServiceState::Stopped))
     }
 
     pub fn turn_off(off: &Off) -> Result<()> {

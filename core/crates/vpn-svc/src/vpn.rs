@@ -659,7 +659,7 @@ impl Controller {
         if slot.is_some() {
             bail!("VPN mode is on already");
         }
-        let found = tokio::task::spawn_blocking(takeover::find).await?;
+        let found = tokio::task::spawn_blocking(takeover::look).await?;
         let names: Vec<String> = found.iter().map(|o| o.label.clone()).collect();
         if !admin || !found.iter().all(takeover::Other::can_end) {
             return Ok(vpn_svc::proto::TakenOver { off: Vec::new(), left: names });
