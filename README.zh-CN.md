@@ -26,7 +26,10 @@
 [Русский](README.ru.md)
 
 <p align="center">
-  <img src="docs/assets/hero.webp" alt="电脑和安卓手机上的 TunRay（示例数据）：电脑列出十四个服务器及其延迟，已连接 Frankfurt；手机在地图上显示同一服务器。" width="900">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp">
+    <img src="docs/assets/hero-light.webp" alt="电脑和安卓手机上的 TunRay：电脑显示服务器列表和延迟，手机在地图上显示服务器。" width="900">
+  </picture>
 </p>
 
 </div>
