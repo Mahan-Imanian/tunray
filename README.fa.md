@@ -92,7 +92,7 @@ winget install MahanImanian.TunRay
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-home-dark.png">
-    <img src="docs/assets/android-home-light.png" alt="صفحه خانه TunRay در اندروید با داده نمونه: نقشهای با آلمان رنگی، متصل به Frankfurt با تأخیر 48 میلی ثانیه." width="300">
+    <img src="docs/assets/android-home-light.png" alt="صفحه خانه TunRay در اندروید با داده نمونه: نقشه با آلمان رنگی، متصل به Frankfurt با تأخیر 48 میلی ثانیه." width="300">
   </picture>
   &nbsp;&nbsp;
   <picture>
