@@ -26,7 +26,7 @@ Status: proxy, Whole PC and VPN modes are wired to the desktop app. VPN mode run
 
 ## Setup
 
-Xray is not committed. Put a pinned build in `cores/<version>/xray.exe`, and Wintun 0.14.1 (`wintun.dll`, from wintun.net) next to it for VPN mode; the expected hashes are in `crates/vpn-core/src/xray/core.rs`. The pinned version is Xray-core 26.11.9.
+Xray is not committed. Put a pinned build in `cores/<version>/xray.exe`, and Wintun 0.14.1 (`wintun.dll`, from wintun.net) next to it for VPN mode; the expected hashes are in `crates/vpn-core/src/xray/core.rs`. The pinned version is Xray-core 26.12.31.
 
 ```
 cargo build --release
