@@ -5101,6 +5101,7 @@ impl Daemon {
         // WARP comes out elsewhere only over a new connection.
         let warp_live = if warp_moved { self.live_warp().await } else { None };
         // A new split or fingerprint dials the server again inside the running session. The kill switch changes in place.
+        let warp_again = warp_live.is_some();
         if let Some(id) = warp_live {
             self.connect(id, true).await?;
         } else if kill_changed && let Some(id) = vpn_live {
@@ -5111,7 +5112,7 @@ impl Daemon {
             // A connect still running sent the old setting. It applies the new one when it finishes.
             self.svc_stop().await?;
         }
-        if conn_changed && live.is_some() && !warp_moved {
+        if conn_changed && live.is_some() && !warp_again {
             self.refresh_core(redial).await;
         } else if routing_changed {
             // A connect that's still running picks the rules up when it finishes.

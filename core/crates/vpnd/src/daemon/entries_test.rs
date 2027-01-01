@@ -220,3 +220,17 @@ async fn entries_that_cant_work_are_refused() {
     drop(daemon);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn other_settings_reach_the_live_server_when_the_warp_country_changes_too() {
+    let (live, _) = server("live", "g", 20).await;
+    let (daemon, dir) = connected("warp-settings", &[&live]).await;
+    let port = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let mut next = daemon.settings().await;
+    next["warp_country"] = "DE".into();
+    next["socks_port"] = port.into();
+    daemon.set_settings(next).await.unwrap();
+    assert!(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok(), "the live connection kept its old port");
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
