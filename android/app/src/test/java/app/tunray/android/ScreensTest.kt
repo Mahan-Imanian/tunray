@@ -225,7 +225,7 @@ class ScreensTest(private val name: String, private val size: String, private va
 
     @Test fun serversOnePing() {
         model.open(Tab.Servers)
-        Engine.asked = mapOf("real" to mapOf("3" to System.currentTimeMillis()))
+        Engine.asked = mapOf("real" to mapOf("1" to System.currentTimeMillis()))
         shot("servers-one-ping") { ServersContent(model, demo.copy(testing = Testing("real", 0, 1)), Status.Off, Pick("Alpha"), it) }
         Engine.asked = emptyMap()
     }
@@ -393,6 +393,9 @@ class ScreensTest(private val name: String, private val size: String, private va
     @Test fun sheetWarp() = sheet("sheet-warp") { AddSheet(model.also { it.findWarp() }) }
 
     @Test fun sheetServerDecoy() = sheet("sheet-server-decoy") { ServerSheet(model, demo.servers[2], false) {} }
+    private val entered = demo.servers.first { s -> demo.subs.none { it.name == s.group } && s.warp == null && !s.vpnOnly }.let { it.copy(id = "mine", entry = app.tunray.android.engine.Entry(demo.servers.first { s -> s.id != it.id && !s.vpnOnly }.id), throughEntry = true) }
+    @Test fun sheetServerEntry() = sheet("sheet-server-entry") { app.tunray.android.ui.ServerEntrySheet(model, entered) {} }
+    @Test fun sheetServerThrough() = sheet("sheet-server-through") { ServerSheet(model, entered, false) {} }
     @Test fun sheetServer() = sheet("sheet-server") { ServerSheet(model, demo.servers[0], false) {} }
 
     @Test fun sheetConfirm() = sheet("sheet-confirm") { app.tunray.android.ui.Confirm(t("Remove {name}?", "name" to "Frankfurt 1"), t("You're connected to it, so this also disconnects you."), t("Remove"), {}) {} }

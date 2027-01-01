@@ -439,5 +439,20 @@
   "The servers TunRay may use here all need UDP, which doesn't get through on this network right now. Pick a server from another group.": "TunRay 在此可用的服务器都需要 UDP，而 UDP 目前无法通过此网络。请从其他分组中选择服务器。",
   "Needs UDP": "需要 UDP",
   "TunRay disconnected": "TunRay 已断开连接",
-  "Block traffic is off until you connect again.": "在您重新连接之前，流量阻止功能处于关闭状态。"
+  "Block traffic is off until you connect again.": "在您重新连接之前，流量阻止功能处于关闭状态。",
+  "Reach it through WARP or another server": "通过 WARP 或其他服务器连接",
+  "It was removed. Pick another one, or None.": "它已被移除。请选择其他服务器或“无”。",
+  "Always@entry": "始终",
+  "When it doesn't connect directly": "无法直接连接时",
+  "This server is reached through the one you pick, for when it's blocked where you are.": "此服务器将通过您选择的服务器连接，适用于它在您所在地区被封锁的情况。",
+  "Tried directly first on each network": "在每个网络上先尝试直接连接",
+  "Never connects directly, also not in tests": "从不直接连接，测试时也不会",
+  "Runs through its entry server on this network": "在此网络上通过入口服务器运行",
+  "through its entry server": "通过入口服务器",
+  "Its entry server was removed, and it never connects directly.": "其入口服务器已被移除，且它从不直接连接。",
+  "Pick another entry server for it, or None.": "请为它选择其他入口服务器或“无”。",
+  "{name} was removed": "{name} 已移除",
+  "An entry server was removed": "一个入口服务器已被移除",
+  "Servers that used it as their entry server: {n}.": "以它为入口服务器的服务器数量：{n}。",
+  "Those set to Always won't connect until you pick another.": "设为“始终”的服务器在您选择其他入口之前不会连接。"
 }

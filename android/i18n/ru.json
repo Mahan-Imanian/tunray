@@ -443,5 +443,20 @@
   "The servers TunRay may use here all need UDP, which doesn't get through on this network right now. Pick a server from another group.": "Всем серверам, которые TunRay может здесь использовать, нужен UDP, а сейчас он не проходит в этой сети. Выберите сервер из другой группы.",
   "Needs UDP": "Нужен UDP",
   "TunRay disconnected": "TunRay отключён",
-  "Block traffic is off until you connect again.": "Блокировка трафика выключена, пока вы не подключитесь снова."
+  "Block traffic is off until you connect again.": "Блокировка трафика выключена, пока вы не подключитесь снова.",
+  "Reach it through WARP or another server": "Подключаться через WARP или другой сервер",
+  "It was removed. Pick another one, or None.": "Он удалён. Выберите другой или «Нет».",
+  "Always@entry": "Всегда",
+  "When it doesn't connect directly": "Когда не подключается напрямую",
+  "This server is reached through the one you pick, for when it's blocked where you are.": "К этому серверу подключаются через выбранный, на случай если он заблокирован там, где вы находитесь.",
+  "Tried directly first on each network": "В каждой сети сначала пробуется напрямую",
+  "Never connects directly, also not in tests": "Никогда не подключается напрямую, даже при проверке",
+  "Runs through its entry server on this network": "В этой сети работает через сервер входа",
+  "through its entry server": "через сервер входа",
+  "Its entry server was removed, and it never connects directly.": "Его сервер входа удалён, а напрямую он не подключается.",
+  "Pick another entry server for it, or None.": "Выберите для него другой сервер входа или «Нет».",
+  "{name} was removed": "{name}: сервер удалён",
+  "An entry server was removed": "Сервер входа удалён",
+  "Servers that used it as their entry server: {n}.": "Серверов, для которых он был сервером входа: {n}.",
+  "Those set to Always won't connect until you pick another.": "Те, где выбрано «Всегда», не подключатся, пока вы не выберете другой."
 }

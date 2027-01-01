@@ -165,6 +165,11 @@ transport, address and port you choose, without looking.
   get a new IP address, look again for a way in on this network, or have their
   transport, address, port and site name changed by hand. **Show an allowed site
   first (decoy)** is there too, for HTTP/2.
+- A server that isn't from a subscription can have an **Entry server**, such as
+  WARP, that its connections go through first. By default TunRay tries the server
+  directly and uses the entry only when that fails, and remembers it for that
+  network. **Always** never connects directly. If the entry is removed then, the
+  server doesn't connect until you pick another one or **None**.
 - A subscription shows what is left of its data and days, with a button that
   updates it. Its menu changes its address, User-Agent, name filter, device id and
   entry server (another server its connections go through first), copies its address,

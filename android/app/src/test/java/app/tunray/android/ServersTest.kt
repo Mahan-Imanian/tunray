@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToIndex
@@ -144,9 +145,10 @@ class ServersTest {
         assertEquals("decoy", read.split)
     }
 
-    private fun row(name: String) = compose.onNode(hasText(name) and hasClickAction())
+    /** Its row in the list, not the card of the fastest above it. */
+    private fun row(name: String) = compose.onNode(hasText(name) and hasClickAction() and !hasText("Fastest"))
 
-    private fun arrow(name: String) = compose.onNodeWithContentDescription("Expand, $name")
+    private fun arrow(name: String) = compose.onAllNodesWithContentDescription("Expand, $name").onLast()
 
     private fun top(name: String) = row(name).getUnclippedBoundsInRoot().top
 
@@ -304,10 +306,11 @@ class ServersTest {
         val s = Snapshot((1..60).map { server("s%02d".format(it), it * 10) })
         compose.setContent { TunRayTheme(false) { app.tunray.android.ui.Frame(model) { ServersContent(model, s, Status.Off, Pick()) } } }
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(50)
-        compose.onNodeWithText("s01").assertDoesNotExist()
+        row("s01").assertDoesNotExist()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
         compose.onNodeWithContentDescription("Sort", substring = true).performClick()
         compose.onNodeWithText("By name").performClick()
-        compose.onNodeWithText("s01").assertIsDisplayed()
+        row("s01").assertIsDisplayed()
     }
 
     @Test fun `search finds by group and closes`() {
@@ -319,7 +322,7 @@ class ServersTest {
         compose.onNodeWithText("two").assertExists()
         compose.onNodeWithText("one").assertDoesNotExist()
         compose.onNodeWithContentDescription("Close search").performClick()
-        compose.onNodeWithText("one").assertExists()
+        row("one").assertExists()
     }
 
     @Test fun `a message shows on the open sheet`() {

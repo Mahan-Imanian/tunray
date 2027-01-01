@@ -58,7 +58,15 @@ data class Server(
     @SerialName("by_hand") val byHand: Boolean = false,
     /** It can't be reached without UDP. */
     @SerialName("needs_udp") val needsUdp: Boolean = false,
+    val entry: Entry? = null,
+    /** It runs through its entry server on this network. */
+    @SerialName("through_entry") val throughEntry: Boolean = false,
 )
+
+/** The server its connections go through first: only when it doesn't connect directly, or [always]. [gone] when an [always] one was removed. */
+@Immutable
+@Serializable
+data class Entry(val id: String = "", val always: Boolean = false, val gone: Boolean = false)
 
 /** How fast the server under a speed test is so far. */
 @Immutable

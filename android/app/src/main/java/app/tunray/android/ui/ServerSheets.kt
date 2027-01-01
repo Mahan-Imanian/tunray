@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -74,6 +75,7 @@ private sealed interface Step {
     data object Warp : Step
     data object Services : Step
     data object CleanIp : Step
+    data object Entry : Step
     data class Edit(val link: String) : Step
     data class Code(val link: String) : Step
 }
@@ -112,7 +114,7 @@ private fun now(picked: Server): Server {
 }
 
 private fun details(server: Server) =
-    listOfNotNull(server.kind(3).takeIf { it.isNotEmpty() }?.let(::iso), server.port.takeIf { it > 0 }?.let { t("Port {port}", "port" to iso(it.toString())) }, if (server.vpnOnly) t("OpenVPN servers work in TunRay for Windows only") else null).joinToString(" · ") + when (server.split) {
+    listOfNotNull(server.kind(3).takeIf { it.isNotEmpty() }?.let(::iso), server.port.takeIf { it > 0 }?.let { t("Port {port}", "port" to iso(it.toString())) }, if (server.vpnOnly) t("OpenVPN servers work in TunRay for Windows only") else null).joinToString(" · ") + (if (server.throughEntry) "\n" + t("Runs through its entry server on this network") else "") + when (server.split) {
         null -> ""
         "decoy" -> "\n" + t("It failed on this network as it was, so the network is shown an allowed site first here")
         else -> "\n" + t("It failed on this network as it was, so it connects with its TLS hello split here")
@@ -131,6 +133,7 @@ private fun StepDialog(model: AppModel, server: Server, step: Step, onClose: () 
     Step.Trust -> TrustDialog(model, server, onClose)
     Step.Warp -> WarpByHand(model, server, onClose)
     Step.Services -> ServicesSheet(server, onClose)
+    Step.Entry -> ServerEntrySheet(model, server, onClose)
     Step.CleanIp -> CleanIpSheet(server, { id -> follow(server, id); onClose(); model.say(t("Moved to a clean address"), Tone.Good) }, onClose)
 }
 
@@ -165,6 +168,10 @@ private fun ServerBody(model: AppModel, server: Server, live: Boolean, onClose: 
             if (live && status == Status.On) SettingRow(t("New IP address"), note = t("Reconnects to WARP for another address"), icon = R.drawable.ic_arrow_path_rounded_square, trailing = {}, onClick = act { model.newWarpIp() })
             SettingRow(t("WARP options"), note = t("Transport, address, port and site name"), icon = R.drawable.ic_adjustments_vertical, trailing = {}) { onStep(Step.Warp) }
             SettingRow(t("Find what works here"), note = t("Tries the ways into WARP on this network"), icon = R.drawable.ic_cloud, trailing = {}, onClick = act { model.run { Engine.request("scan_warp") { put("id", server.id) } } })
+        }
+        if (remember(server, state.servers, state.subs) { entryChoices(server, state.subs, state.servers) } != null) {
+            val carrier = state.servers.firstOrNull { it.id == server.entry?.id }
+            SettingRow(t("Entry server"), note = entryNote(server, state.servers), icon = if (carrier != null && carrier.warp == null) R.drawable.ic_arrow_right_end_on_rectangle else R.drawable.ic_cloud) { onStep(Step.Entry) }
         }
         SettingRow(t("Check services"), note = t("Opens Telegram, YouTube, Instagram and ChatGPT through this server."), icon = R.drawable.ic_play_circle, trailing = {}) { onStep(Step.Services) }
         if (server.cdn && !live) SettingRow(t("Find a clean Cloudflare address…"), icon = R.drawable.ic_sparkles, trailing = {}) { onStep(Step.CleanIp) }
@@ -277,10 +284,51 @@ internal fun GroupSheet(model: AppModel, g: Group, onSelect: () -> Unit = {}, on
     }
 }
 
-/** Servers that can carry this subscription's: from outside it, not OpenVPN, and without an entry of their own. WARP first. */
-internal fun entryChoices(sub: Sub, subs: List<Sub>, servers: List<Server>): List<Server> {
+/** Servers that can carry others: not OpenVPN, and without an entry of their own. WARP first. */
+private fun carriers(subs: List<Sub>, servers: List<Server>): List<Server> {
     val chained = subs.filter { !it.entry.isNullOrEmpty() }.map { it.name }.toSet()
-    return servers.filter { it.group != sub.name && !it.vpnOnly && it.group !in chained }.sortedBy { it.group != "WARP" }
+    return servers.filter { !it.vpnOnly && it.group !in chained && it.entry == null }.sortedBy { it.group != "WARP" }
+}
+
+/** What can carry a subscription's servers, which is nothing of its own. */
+internal fun entryChoices(sub: Sub, subs: List<Sub>, servers: List<Server>) = carriers(subs, servers).filter { it.group != sub.name }
+
+/** What can carry a server the user added, or null for one that can't have an entry: a subscription's follows the subscription, and one that carries others goes direct. */
+internal fun entryChoices(server: Server, subs: List<Sub>, servers: List<Server>): List<Server>? = when {
+    server.vpnOnly || server.warp != null || subs.any { it.name == server.group || it.entry == server.id } || servers.any { it.entry?.id == server.id } -> null
+    else -> carriers(subs, servers).filter { it.id != server.id }
+}
+
+@Composable
+private fun entryNote(server: Server, servers: List<Server>): String {
+    val entry = server.entry ?: return t("Reach it through WARP or another server")
+    if (entry.gone) return t("It was removed. Pick another one, or None.")
+    val name = servers.firstOrNull { it.id == entry.id }?.let { iso(flagged(it.name).second) } ?: return t("A server that is no longer in your list")
+    return name + " · " + if (entry.always) t("Always@entry") else t("When it doesn't connect directly")
+}
+
+/** The entry of one server, and when it's used. It stays open after a pick, so the second choice is seen. */
+@Composable
+internal fun ServerEntrySheet(model: AppModel, server: Server, onClose: () -> Unit) {
+    val state by Engine.state.collectAsState()
+    val entries = remember(state.servers, state.subs) { entryChoices(server, state.subs, state.servers).orEmpty() }
+    val entry = server.entry?.takeIf { !it.gone }
+    val always = server.entry?.always == true
+    fun set(id: String, always: Boolean) = model.run {
+        Engine.request("set_entry") { put("ids", JsonArray(listOf(JsonPrimitive(server.id)))); put("entry", id); put("always", always) }
+    }
+    Sheet(onClose, t("Entry server"), t("This server is reached through the one you pick, for when it's blocked where you are.")) {
+        LazyColumn(Modifier.heightIn(max = 480.dp)) {
+            if (entry != null) {
+                item { EntryRow(null, t("When it doesn't connect directly"), t("Tried directly first on each network"), !always) { if (always) set(entry.id, false) } }
+                item { EntryRow(null, t("Always@entry"), t("Never connects directly, also not in tests"), always) { if (!always) set(entry.id, true) } }
+                item { HorizontalDivider(Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.outlineVariant) }
+            }
+            item { EntryRow(null, t("None"), "", server.entry == null) { onClose(); if (server.entry != null) set("", false) } }
+            items(entries, { it.id }) { s -> EntryRow(s, flagged(s.name).second, groupName(s.group), entry?.id == s.id) { if (entry?.id != s.id) set(s.id, always) } }
+            if (entries.none { it.warp != null }) item { SettingRow(t("Find a WARP connection"), icon = R.drawable.ic_cloud) { onClose(); model.findWarp() } }
+        }
+    }
 }
 
 @Composable
@@ -289,7 +337,7 @@ private fun EntryRow(server: Server?, name: String, group: String, on: Boolean, 
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
     RadioButton(on, null)
-    if (server != null) ServerFlag(server, 32.dp)
+    if (server != null) Coin(server, 36.dp)
     Column(Modifier.weight(1f)) {
         Text(unbroken(name), textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (group.isNotEmpty()) Prose(group, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

@@ -229,6 +229,19 @@ class LogicTest {
         assertEquals(listOf("w", "3"), found.map { it.id })
     }
 
+    @Test fun `a server of the user's own can have an entry`() {
+        val s = { id: String, group: String -> Server(id, id, group) }
+        val subs = listOf(Sub("a", "Alpha"), Sub("b", "Beta", entry = "w"))
+        val list = listOf(s("1", "Alpha"), s("2", "Beta"), s("3", "Mine").copy(entry = app.tunray.android.engine.Entry("c")), s("4", "Mine").copy(vpnOnly = true), s("w", "WARP"), s("c", "Mine"), s("5", "Mine"))
+        fun of(id: String) = entryChoices(list.first { it.id == id }, subs, list)?.map { it.id }
+        assertEquals(listOf("w", "1", "c"), of("5"))
+        assertEquals("one that has an entry keeps its choice", listOf("w", "1", "c", "5"), of("3"))
+        assertNull("a subscription's server", of("1"))
+        assertNull("it carries another server", of("c"))
+        assertNull("it carries a subscription", of("w"))
+        assertNull("OpenVPN", of("4"))
+    }
+
     @Test fun `tries come quickly at first and never stop`() {
         val wait = Backoff()
         assertEquals(listOf(500L, 1_000L, 2_000L, 4_000L), List(4) { wait.next() })

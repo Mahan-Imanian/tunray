@@ -6,9 +6,7 @@ package app.tunray.android.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -94,6 +92,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.tunray.android.Group
 import app.tunray.android.Order
@@ -116,6 +115,7 @@ import app.tunray.android.iso
 import app.tunray.android.kind
 import app.tunray.android.matches
 import app.tunray.android.mbps
+import app.tunray.android.ms
 import app.tunray.android.planOf
 import app.tunray.android.raceOf
 import app.tunray.android.ranked
@@ -126,6 +126,7 @@ import app.tunray.android.t
 import app.tunray.android.unbroken
 import app.tunray.android.underTest
 import app.tunray.android.unit
+import app.tunray.android.usable
 import app.tunray.android.vpn.Tunnel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -444,7 +445,7 @@ private fun Lead(server: Server?, state: Status?, since: Long?, open: Boolean, b
                 Modifier.weight(1f, fill = false).squish(press).clickable(press, null, onClickLabel = if (state == null) t("Connect") else if (open) t("Collapse") else t("Expand"), role = Role.Button, onClick = onPick).heightIn(min = 48.dp),
                 Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
             ) {
-                ServerFlag(server, grown(28.dp, 1.25f))
+                Coin(server, grown(30.dp, 1.25f))
                 FlowRow(Modifier.weight(1f, fill = false), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(unbroken(name), textAlign = readingSide(), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(if (state != null) statusName(state) else t("Fastest"), color = scheme.primary, style = MaterialTheme.typography.titleLarge, maxLines = 1)
@@ -523,11 +524,9 @@ private fun GroupTabs(groups: List<Group>, only: String?, modifier: Modifier, on
 internal fun Chip(name: String, on: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
-    val fill by animateColorAsState(if (on) scheme.onSurface else scheme.surfaceContainer, tween(180, easing = Ease), label = "chip")
-    val corner by animateDpAsState(if (on) 18.dp else 10.dp, spring(.8f, Spring.StiffnessMedium), label = "corner")
     Box(Modifier.squish(press).selectable(on, press, null, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).widthIn(min = 48.dp), Alignment.Center) {
-        Box(Modifier.background(fill, RoundedCornerShape(corner)).heightIn(min = 36.dp).widthIn(min = 48.dp).padding(horizontal = 15.dp), Alignment.Center) {
-            Text(name, Modifier.widthIn(max = if (largeText()) 280.dp else 180.dp), if (on) scheme.surface else scheme.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box((if (on) Modifier.chosen(CircleShape) else Modifier.background(scheme.surfaceContainer, CircleShape)).heightIn(min = 36.dp).widthIn(min = 48.dp).padding(horizontal = 15.dp), Alignment.Center) {
+            Text(name, Modifier.widthIn(max = if (largeText()) 280.dp else 180.dp), if (on) chosenInk() else scheme.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -581,7 +580,10 @@ internal fun ServerRow(
     bySpeed: Boolean = false, beat: State<Float>? = null, measuring: Boolean = false, selected: Boolean? = null, shown: Boolean = false, pane: Boolean = false, open: Boolean? = null,
     onSelect: (() -> Unit)? = null, onTest: () -> Unit = {}, onMenu: (() -> Unit)? = null, onConnect: () -> Unit = {}, onOpen: () -> Unit = {}, onPick: () -> Unit,
 ) {
-    val says = if (state != null) statusName(state) else if (server.vpnOnly) t("Windows only") else if (picked) t("Your choice") else null
+    val says = listOfNotNull(
+        if (state != null) statusName(state) else if (server.vpnOnly) t("Windows only") else if (picked) t("Your choice") else null,
+        if (server.throughEntry) t("through its entry server") else null,
+    ).joinToString(" · ").ifEmpty { null }
     val press = remember { MutableInteractionSource() }
     val scheme = MaterialTheme.colorScheme
     val (_, name) = remember(server.name) { flagged(server.name) }
@@ -611,7 +613,7 @@ internal fun ServerRow(
             Arrangement.spacedBy(if (open != null) 8.dp else 14.dp), Alignment.CenterVertically,
         ) {
             val face = grown(44.dp, 1.25f)
-            if (selected != null) Box(Modifier.size(face), Alignment.Center) { Checkbox(selected, null, Modifier.size(24.dp)) } else ServerFlag(server, face)
+            if (selected != null) Box(Modifier.size(face), Alignment.Center) { Checkbox(selected, null, Modifier.size(24.dp)) } else Coin(server, face)
             Column(Modifier.weight(1f)) {
                 Text(unbroken(name), textAlign = readingSide(), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (says != null) Text(says, color = if (live || picked) scheme.primary else quiet, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -637,7 +639,7 @@ internal fun ServerRow(
 @Composable
 private fun Value(server: Server, bySpeed: Boolean, beat: State<Float>?, measuring: Boolean, quiet: Color, column: Boolean) {
     val now by remember(server.id) { Engine.speedNow.map { live -> live?.takeIf { it.id == server.id }?.bytesPerSec } }.collectAsState(null)
-    val noUdp by remember { Engine.state.map { it.noUdp }.distinctUntilChanged() }.collectAsState(Engine.state.value.noUdp)
+    val noUdp by remember { Engine.state.map { it.noUdp }.distinctUntilChanged() }.collectAsState(remember { Engine.state.value.noUdp })
     val speed = (now?.takeIf { it > 0 } ?: server.speed?.bytesPerSec?.takeIf { beat == null || !measuring })?.let { iso("${mbps(it)}\u00a0${unit("Mbps")}") }
     val second = MaterialTheme.typography.labelMedium.tabular
     val both = @Composable {

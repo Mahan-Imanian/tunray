@@ -439,5 +439,20 @@
   "The servers TunRay may use here all need UDP, which doesn't get through on this network right now. Pick a server from another group.": "همه سرورهایی که TunRay اینجا میتواند استفاده کند به UDP نیاز دارند که الان در این شبکه رد نمیشود. سروری از یک گروه دیگر انتخاب کنید.",
   "Needs UDP": "نیاز به UDP",
   "TunRay disconnected": "اتصال TunRay قطع شد",
-  "Block traffic is off until you connect again.": "مسدود کردن ترافیک تا اتصال دوباره شما خاموش است."
+  "Block traffic is off until you connect again.": "مسدود کردن ترافیک تا اتصال دوباره شما خاموش است.",
+  "Reach it through WARP or another server": "دسترسی به آن از راه WARP یا سروری دیگر",
+  "It was removed. Pick another one, or None.": "حذف شده است. یکی دیگر یا «هیچ کدام» را انتخاب کنید.",
+  "Always@entry": "همیشه",
+  "When it doesn't connect directly": "وقتی مستقیم وصل نمیشود",
+  "This server is reached through the one you pick, for when it's blocked where you are.": "اتصال به این سرور از راه سروری که انتخاب میکنید انجام میشود، برای وقتی که در منطقه شما مسدود است.",
+  "Tried directly first on each network": "در هر شبکه اول مستقیم امتحان میشود",
+  "Never connects directly, also not in tests": "هیچوقت مستقیم وصل نمیشود، حتی در تست‌ها",
+  "Runs through its entry server on this network": "در این شبکه از راه سرور ورودی خود کار میکند",
+  "through its entry server": "از راه سرور ورودی",
+  "Its entry server was removed, and it never connects directly.": "سرور ورودی آن حذف شده و هیچوقت مستقیم وصل نمیشود.",
+  "Pick another entry server for it, or None.": "سرور ورودی دیگری یا «هیچ کدام» را برایش انتخاب کنید.",
+  "{name} was removed": "{name} حذف شد",
+  "An entry server was removed": "یک سرور ورودی حذف شد",
+  "Servers that used it as their entry server: {n}.": "تعداد سرورهایی که از آن به عنوان سرور ورودی استفاده میکردند: {n}.",
+  "Those set to Always won't connect until you pick another.": "آن‌هایی که روی «همیشه» هستند تا انتخاب سروری دیگر وصل نمیشوند."
 }

@@ -15,6 +15,7 @@ fun explain(n: Notice): Message {
         "lookup_failed" -> joined(t("The server's address couldn't be looked up."), t("Check that your internet works, then try again."))
         "core_missing" -> joined(t("A part of TunRay is missing or was changed."), t("Install TunRay again to put it back."))
         "core_failed", "core_crashed" -> joined(t("The engine behind the connection didn't start."), t("Try again, or restart TunRay if it keeps failing."))
+        "entry_gone" -> joined(t("Its entry server was removed, and it never connects directly."), t("Pick another entry server for it, or None."))
         "no_ipv6" -> joined(t("The server's address is IPv6, and this internet connection has none."), t("Try another server."))
         "insecure_link" -> joined(t("This link turns certificate checks off (insecure=1), which Xray no longer allows."), t("Ask your provider for a newer link."))
         else -> null
@@ -36,6 +37,10 @@ fun explain(n: Notice): Message {
         "none_answered" -> Message(t("No server answered"), n.amount?.takeIf { it > 0 }?.let(::leftOut) ?: t("Your servers may be blocked on this network. Update the subscription, or try another group or network."))
         "only_udp" -> Message(t("UDP doesn't get through here"), t("UDP doesn't get through on this network right now, and all your servers need it. Add a server that uses TCP."))
         "group_udp" -> Message(t("UDP doesn't get through here"), t("The servers TunRay may use here all need UDP, which doesn't get through on this network right now. Pick a server from another group."))
+        "entry_gone" -> Message(
+            if (n.server.isNullOrEmpty()) t("An entry server was removed") else t("{name} was removed", "name" to name),
+            joined(t("Servers that used it as their entry server: {n}.", "n" to (n.amount ?: 0)), if (n.cause == "entry_gone") t("Those set to Always won't connect until you pick another.") else ""),
+        )
         "connect_failed" -> Message(t("Couldn't connect to {name}", "name" to name), body, n.detail.takeIf { body == null }, filtered = filtered, tried = tried)
         "switch_failed" -> Message(t("{name} didn't answer", "name" to name), body, filtered = filtered, tried = tried)
         "server_down" -> Message(t("Your server isn't answering"), when {
