@@ -1,0 +1,46 @@
+name: Windows with another VPN
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Release run that holds the windows-x64 installer
+        default: '53140497904'
+      sha256:
+        description: SHA-256 of its setup file
+        default: 7821a5a33599868fddadb6c73411f81db0ce8026ab23e3f98d6006236460894a
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+          path: build
+
+      # A runner that restarts is lost, and the job then fails without a log.
+      - name: Turn WireGuard on and off beside TunRay
+        shell: pwsh
+        timeout-minutes: 32
+        env:
+          SHA256: ${{ inputs.sha256 }}
+        run: |
+          $setup = @(Get-ChildItem build -Recurse -Filter '*x64-setup.exe')
+          if ($setup.Count -ne 1) { throw "Expected one setup file, found $($setup.Count)" }
+          $got = (Get-FileHash $setup[0].FullName -Algorithm SHA256).Hash.ToLower()
+          if ($got -ne $env:SHA256) { throw "The setup file's hash is $got" }
+          scripts/win-other-vpn.ps1 $setup[0].FullName
