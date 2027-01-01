@@ -230,6 +230,7 @@ internal fun BoxScope.TrayHost(trays: Trays, notes: Notes) {
     }
 
     val scheme = MaterialTheme.colorScheme
+    val panel = rememberBackdrop()
     Box(
         Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = (.52f * rise.at).coerceIn(0f, 1f)) }
             .pointerInput(any) { detectTapGestures { if (any) top.asked.onClose() } },
@@ -286,7 +287,7 @@ internal fun BoxScope.TrayHost(trays: Trays, notes: Notes) {
             for ((i, tray) in all.withIndex()) key(tray) {
                 Box(Modifier.graphicsLayer { alpha = seen[i].value }) { Body(tray.asked, trays.open.size > 1 && tray in trays.open, Modifier.trayFoot(thin)) }
             }
-        }) { items, c ->
+        }, Modifier.under(panel).background(scheme.surfaceContainerLow)) { items, c ->
             val placed = items.map { it.measure(c.copy(minWidth = c.maxWidth, minHeight = 0)) }
             val now = all.indexOf(top)
             want = placed[now].height
@@ -294,7 +295,7 @@ internal fun BoxScope.TrayHost(trays: Trays, notes: Notes) {
             layout(c.maxWidth, height) { placed.forEachIndexed { i, p -> if (i == now || seen[i].value > 0f) p.placeRelative(0, 0) } }
         }
         // A message sent while the panel is open shows on it.
-        CompositionLocalProvider(LocalOnSheet provides true) { if (any) NotesHost(notes, false, Modifier.align(Alignment.BottomCenter), Modifier.trayFoot(thin)) }
+        if (any) NotesHost(notes, false, Modifier.align(Alignment.BottomCenter).trayFoot(thin).padding(start = NOTE_GAP, end = NOTE_GAP, bottom = NOTE_GAP), panel)
     }
 }
 

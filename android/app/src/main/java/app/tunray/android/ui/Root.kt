@@ -197,11 +197,10 @@ fun Frame(model: AppModel, content: @Composable (wide: Boolean) -> Unit) {
         val navigation = WindowInsets.navigationBars.asPaddingValues()
         // Home has its main button at the bottom, so messages unfold from the mark in its top bar.
         if (trays.any) Unit
-        else if (home) NotesHost(model.notes, true, Modifier.align(Alignment.TopStart).padding(room).padding(start = 6.dp, top = 4.dp, end = 12.dp))
+        else if (home) NotesHost(model.notes, true, Modifier.align(Alignment.TopStart).padding(room).padding(start = 6.dp, top = 4.dp, end = 12.dp), page)
         else {
-            val edge = rail && !typing
-            val under = PaddingValues(room.calculateStartPadding(side), 0.dp, room.calculateEndPadding(side), if (typing || rail) 0.dp else room.calculateBottomPadding())
-            NotesHost(model.notes, false, Modifier.align(Alignment.BottomCenter).imePadding().padding(under), if (edge) Modifier.padding(bottom = navigation.calculateBottomPadding()) else Modifier)
+            val below = if (typing) 0.dp else if (rail) navigation.calculateBottomPadding() else room.calculateBottomPadding()
+            NotesHost(model.notes, false, Modifier.align(Alignment.BottomCenter).imePadding().padding(start = room.calculateStartPadding(side) + 16.dp, end = room.calculateEndPadding(side) + 16.dp, bottom = below + NOTE_GAP), page)
         }
         val fill = MaterialTheme.colorScheme.surfaceContainer
         if (rail) {

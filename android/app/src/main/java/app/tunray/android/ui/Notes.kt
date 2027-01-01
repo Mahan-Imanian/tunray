@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -59,7 +60,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -107,12 +107,15 @@ val LocalNotes = staticCompositionLocalOf<Notes?> { null }
 private val Home = CubicBezierEasing(.45f, 0f, .1f, 1f)
 private const val HOMEWARD = 440
 
+/** The room between a message and what is below it. */
+internal val NOTE_GAP = 12.dp
+
 /**
  * Shows the messages as part of what's already there: at the [top] one unfolds from TunRay's mark and folds back into it,
- * elsewhere one rises out of the edge below it. [inside] keeps its words clear of that edge. A tap or a swipe sends it back.
+ * elsewhere one rises from behind what is below it. It's glass over [over]. A tap or a swipe sends it back.
  */
 @Composable
-fun NotesHost(notes: Notes, top: Boolean, modifier: Modifier = Modifier, inside: Modifier = Modifier) {
+fun NotesHost(notes: Notes, top: Boolean, modifier: Modifier = Modifier, over: Backdrop? = null) {
     // Taken a moment later, so a message that is there from the start comes in too.
     var shown by remember { mutableStateOf<Note?>(null) }
     LaunchedEffect(notes.now) { shown = notes.now }
@@ -121,7 +124,7 @@ fun NotesHost(notes: Notes, top: Boolean, modifier: Modifier = Modifier, inside:
         transitionSpec = { fadeIn(tween(60)) togetherWith fadeOut(if (top) tween(80, HOMEWARD) else tween(90, 110)) using null },
     ) { note ->
         val open = transition.animateFloat({ if (targetState == EnterExitState.Visible) spring(.84f, 420f) else if (top) tween(HOMEWARD, easing = Home) else tween(200, easing = Ease) }, "open") { if (it == EnterExitState.Visible) 1f else 0f }
-        if (note != null) NoteCard(note, top, open, inside) { notes.clear(note) }
+        if (note != null) NoteCard(note, top, open, over) { notes.clear(note) }
     }
 }
 
@@ -136,7 +139,7 @@ private class Unfold(private val open: Float, private val start: Float) : Shape 
 }
 
 @Composable
-private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modifier, onGone: () -> Unit) {
+private fun NoteCard(note: Note, top: Boolean, open: State<Float>, over: Backdrop?, onGone: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val feel = rememberFeel()
     val scope = rememberCoroutineScope()
@@ -152,30 +155,24 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
         delay(stay)
         onGone()
     }
-    val fill = if (top) scheme.background else if (LocalOnSheet.current) scheme.surfaceContainerHighest else scheme.surfaceContainer
     val dark = LocalInk.current.dark
     val bad = note.tone == Tone.Bad
     Row(
-        (if (top) Modifier.widthIn(max = 460.dp) else Modifier.widthIn(max = 640.dp).fillMaxWidth())
+        Modifier.widthIn(max = if (top) 460.dp else 640.dp).fillMaxWidth()
             .onSizeChanged { high = it.height }
             .graphicsLayer {
                 // From wherever a finger left it, the message lands on the mark.
                 val away = if (top) open.value.coerceIn(0f, 1f) else 1f
                 translationX = at.value.x * away
-                translationY = at.value.y * away + if (top) 0f else (1 - open.value) * size.height
-                if (!top) alpha = (1 - hypot(at.value.x, at.value.y) / 260.dp.toPx()).coerceIn(0f, 1f)
-                shape = if (top) Unfold(open.value, 48.dp.toPx()) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                translationY = at.value.y * away + if (top) 0f else (1 - open.value) * (size.height + NOTE_GAP.toPx())
+                if (!top) alpha = (1 - hypot(at.value.x, at.value.y) / 260.dp.toPx()).coerceIn(0f, 1f) * (open.value * 2).coerceIn(0f, 1f)
+                shape = if (top) Unfold(open.value, 48.dp.toPx()) else RoundedCornerShape(30.dp)
                 if (dark) shadowElevation = 10.dp.toPx() * if (top) open.value.coerceIn(0f, 1f) else 1f
                 ambientShadowColor = Color.Black.copy(alpha = .5f)
                 spotShadowColor = Color.Black.copy(alpha = .5f)
                 clip = true
             }
-            .drawBehind {
-                if (dark) return@drawBehind drawRect(fill)
-                // Without a shadow around it, its own light and shade set it apart from the page.
-                val shown = if (top) open.value.coerceIn(0f, 1f) else 1f
-                drawRect(Brush.verticalGradient(listOf(lerp(fill, Color.White, shown), lerp(fill, Color(0xFFD3E8E3), shown))))
-            }
+            .glass(if (top) 24.dp else 30.dp, over, true)
             .pointerInput(note) { detectTapGestures { onGone() } }
             .pointerInput(note) {
                 // The top edge is close, so a swipe up has little room.
@@ -211,10 +208,10 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
                     }
                 }
             }
-            .then(inside).heightIn(min = if (top) 48.dp else 60.dp)
-            .padding(start = if (top) 10.dp else 20.dp, top = 8.dp, end = if (note.undo == null) 20.dp else 10.dp, bottom = 8.dp)
+            .heightIn(min = if (top) 48.dp else 60.dp)
+            .padding(start = 10.dp, top = 8.dp, end = if (note.undo == null) 20.dp else 10.dp, bottom = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite; dismiss { onGone(); true } },
-        Arrangement.spacedBy(if (top) 12.dp else 14.dp), Alignment.CenterVertically,
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         val ink = if (bad) scheme.error else if (note.tone == Tone.Good) scheme.primary else scheme.onSurface
         if (top) Icon(
@@ -222,8 +219,10 @@ private fun NoteCard(note: Note, top: Boolean, open: State<Float>, inside: Modif
             Modifier.graphicsLayer { translationY = -(high / 2f - 24.dp.toPx()) * (1 - open.value) }.size(grown(28.dp, 1.3f)),
             if (bad) lerp(scheme.onSurface, scheme.error, open.value.coerceIn(0f, 1f)) else scheme.onSurface,
         )
-        else if (note.icon == Tone.Good.icon) Tick(ink, open) else Glyph(note.icon, size = 24.dp, tint = ink)
-        Column(Modifier.weight(1f, fill = !top).then(words)) {
+        else CompositionLocalProvider(LocalOnGlass provides true) {
+            Box(Modifier.size(grown(40.dp)).raised(CircleShape), Alignment.Center) { if (note.icon == Tone.Good.icon) Tick(ink, open) else Glyph(note.icon, size = 22.dp, tint = ink) }
+        }
+        Column(Modifier.weight(1f).then(words)) {
             Text(note.title, color = scheme.onSurface, style = MaterialTheme.typography.titleMedium, maxLines = 4)
             if (note.body != null) Prose(note.body, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 6)
         }
