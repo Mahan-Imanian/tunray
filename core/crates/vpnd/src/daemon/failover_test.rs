@@ -200,6 +200,29 @@ async fn a_network_change_stays_in_the_group_too() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_network_change_right_after_connecting_keeps_the_connection() {
+    let (live, up) = server("live", "g", 20).await;
+    let (daemon, dir) = connected("moved", &[&live]).await;
+    up.store(false, SeqCst);
+    for moves in [true, false] {
+        let (socks, probe) = {
+            let inner = daemon.inner.lock().await;
+            (inner.session.as_ref().unwrap().socks_url(), inner.settings.probe_url.clone())
+        };
+        let check = daemon.check_unverified(live.clone(), socks, probe, None, daemon.conn_gen.load(SeqCst));
+        tokio::join!(check, async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            daemon.net_moves.fetch_add(moves as u64, SeqCst);
+        });
+        assert_eq!(on(&daemon).await.is_some(), moves, "a miss ends it only on the network it started on");
+        let inner = daemon.inner.lock().await;
+        assert_eq!(matches!(inner.results[&live.id].real, Some(LastResult::Ok { .. })), moves);
+    }
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_failed_first_connect_moves_on_only_when_tunray_chose_the_server() {
     use crate::diagnose::Diagnosis;
     let (dead, dead_up) = server("dead", "g", 5).await;
