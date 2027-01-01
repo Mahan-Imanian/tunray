@@ -28,6 +28,9 @@ pub(super) struct Newcomers {
     /// Since when each new one wants all traffic.
     since: BTreeMap<String, Instant>,
     told: BTreeSet<String>,
+    kill_switch: bool,
+    /// Those the kill switch kept TunRay from giving way to.
+    warned: BTreeSet<String>,
 }
 
 impl Newcomers {
@@ -39,6 +42,7 @@ impl Newcomers {
             self.settled = false;
             self.since.clear();
             self.told.clear();
+            self.warned.clear();
         }
         let Some(full) = full else {
             self.since.clear();
@@ -58,6 +62,14 @@ impl Newcomers {
         }
         self.since.retain(|name, _| here(name));
         self.told.retain(here);
+        self.warned.retain(here);
+        // It held long enough before the warning, so turning the kill switch off is all it waited for.
+        if !self.kill_switch
+            && let Some(v) = full.iter().find(|v| self.warned.contains(&v.adapter))
+        {
+            self.warned.clear();
+            return Some(v);
+        }
         let new = full.iter().filter(|v| !self.known.contains_key(&v.adapter) && !self.told.contains(&v.adapter));
         let ready = new.fold(None, |ready, v| {
             let since = *self.since.entry(v.adapter.clone()).or_insert(now);
@@ -65,6 +77,9 @@ impl Newcomers {
         })?;
         self.since.remove(&ready.adapter);
         self.told.insert(ready.adapter.clone());
+        if self.kill_switch {
+            self.warned.insert(ready.adapter.clone());
+        }
         Some(ready)
     }
 
@@ -94,6 +109,7 @@ impl Daemon {
             let between = newcomers.on.is_some() && inner.settings.vpn_mode && (inner.phase == ConnPhase::Connecting || self.vpn_retry().is_some());
             (inner.vpn.is_some() || between, inner.settings.kill_switch)
         };
+        newcomers.kill_switch = kill_switch;
         let Some(vpn) = newcomers.look(Instant::now(), on, full) else { return };
         let label = vpn.label.as_deref();
         let name = label.unwrap_or("Another VPN");
@@ -184,6 +200,33 @@ mod tests {
         assert!(c.run(30, true, None).is_empty() && !c.0.waiting());
         assert!(c.run(4, true, Some(&["wg0", "tun0"])).is_empty(), "counted from the start again");
         assert_eq!(c.run(1, true, Some(&["wg0", "tun0"])), ["tun0"]);
+    }
+
+    #[test]
+    fn one_the_kill_switch_blocked_counts_at_once_when_its_off() {
+        let warned = || {
+            let mut c = clock();
+            c.run(5, true, Some(&[]));
+            c.0.kill_switch = true;
+            assert_eq!(c.run(60, true, Some(&["wg0"])), ["wg0"], "the warning, once");
+            c
+        };
+        let mut c = warned();
+        c.0.kill_switch = false;
+        assert_eq!(c.run(1, true, Some(&["wg0"])), ["wg0"]);
+        assert!(c.run(60, true, Some(&["wg0"])).is_empty(), "once");
+        c.0.kill_switch = true;
+        assert!(c.run(60, true, Some(&["wg0"])).is_empty(), "no second warning");
+
+        let mut c = warned();
+        c.0.kill_switch = false;
+        assert!(c.run(60, true, Some(&[])).is_empty(), "no longer there");
+
+        let mut c = warned();
+        assert!(c.run(1, true, Some(&[])).is_empty());
+        c.0.kill_switch = false;
+        assert!(c.run(4, true, Some(&["wg0"])).is_empty(), "new again, so it has to hold");
+        assert_eq!(c.run(1, true, Some(&["wg0"])), ["wg0"]);
     }
 
     #[test]

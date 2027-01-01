@@ -25,7 +25,7 @@ versions may change behaviour and settings.
 - **Settings › About** has a **Buy me a coffee** button for anyone who wants to support TunRay. It opens the page in your browser, and TunRay itself loads nothing from there.
 - **Entry server** in the menu of a server you added yourself sends its connections through another server, such as WARP. Use it only when the server does not connect directly, or always. With **Always**, TunRay never connects to that server directly, also not in tests.
 - Turning on VPN mode turns off another VPN that takes all traffic first. On Windows that works for WireGuard tunnels, on Linux for WireGuard connections and OpenVPN running as a system service. With the kill switch on, the block is up before the other VPN goes down. TunRay tells you which one it turned off, and leaves VPNs for single networks alone.
-- When you start another VPN that takes all traffic while VPN mode is on, TunRay disconnects instead of fighting it, and says which VPN took over. With the kill switch on, TunRay stays connected and keeps blocking, and a message with a Disconnect button tells you that the other VPN wants to connect.
+- When you start another VPN that takes all traffic while VPN mode is on, TunRay disconnects instead of fighting it, and says which VPN took over. With the kill switch on, TunRay stays connected and keeps blocking, and a message with a Disconnect button tells you that the other VPN wants to connect. If you turn the kill switch off while that VPN is still on, TunRay disconnects then.
 
 ### Changed
 

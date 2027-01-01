@@ -365,7 +365,8 @@ tell. The engine reads the routes the other VPN added instead
 smaller routes that add up to at least three quarters of all IPv4 addresses. On
 Linux it also reads the rules that choose a routing table. Once that holds for 4
 seconds, TunRay disconnects, as if you had pressed Disconnect. With the kill
-switch on it only shows a message. A VPN that TunRay started beside, or that
+switch on it only shows a message, and disconnects later if you turn the kill
+switch off while that VPN is still on. A VPN that TunRay started beside, or that
 comes back within a minute after TunRay turned it off, doesn't count. If the
 adapters or routes can't be read, nothing happens.
 
