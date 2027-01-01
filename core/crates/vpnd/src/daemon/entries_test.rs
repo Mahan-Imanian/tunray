@@ -222,6 +222,18 @@ async fn entries_that_cant_work_are_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_carries_the_live_one_gets_no_entry() {
+    let l = lab(true).await;
+    let (other, _) = server("other", "g", 20).await;
+    let (daemon, dir) = connected("entry-carrier", &[&l.p, &l.entry, &other]).await;
+    daemon.inner.lock().await.session.as_mut().unwrap().profile = chain::attach(&l.p, &l.entry);
+    let e = daemon.set_entry(vec![l.entry.id.clone()], other.id.clone(), true).await.unwrap_err();
+    assert!(e.to_string().contains("entry server itself"), "{e}");
+    drop(daemon);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn other_settings_reach_the_live_server_when_the_warp_country_changes_too() {
     let (live, _) = server("live", "g", 20).await;
     let (daemon, dir) = connected("warp-settings", &[&live]).await;

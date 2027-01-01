@@ -167,6 +167,7 @@ impl Daemon {
             if inner.phase == ConnPhase::Connecting && inner.target.as_ref().is_some_and(|t| ids.contains(t)) {
                 bail!("Wait until TunRay is connected, then try again");
             }
+            let carries = inner.session.as_ref().map(|s| &s.profile).or_else(|| inner.vpn.as_ref().map(|(p, _)| p)).and_then(chain::entry_of).map(|e| e.id);
             for p in inner.profiles.iter().filter(|p| ids.contains(&p.id)) {
                 if inner.subs.iter().any(|s| s.name == p.group) {
                     bail!("This server comes from a subscription. Set the entry server in the subscription's options.");
@@ -180,7 +181,7 @@ impl Daemon {
                 if matches!(p.protocol, Protocol::OpenVpn { .. }) {
                     bail!("OpenVPN servers can't use an entry server");
                 }
-                if inner.is_entry(&p.id) {
+                if inner.is_entry(&p.id) || carries.as_ref() == Some(&p.id) {
                     bail!("This server is an entry server itself, so it can't have one");
                 }
             }
