@@ -16,9 +16,13 @@ out=$(cd "$out" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# Git Bash on GitHub's Windows machines has no unzip. Windows' own tar reads zip files.
+unpack() {
+  if command -v unzip > /dev/null; then unzip -p "$1" xray; else "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xOf "$(cygpath -w "$1")" xray; fi
+}
 for pair in arm64-v8a:arm64-v8a amd64:x86_64; do
   curl -fsSL -o "$work/xray.zip" "https://github.com/XTLS/Xray-core/releases/download/v$version/Xray-android-${pair%%:*}.zip"
-  unzip -p "$work/xray.zip" xray > "$out/xray-${pair##*:}"
+  unpack "$work/xray.zip" > "$out/xray-${pair##*:}"
 done
 
 # With the line endings of the pinned builds.
