@@ -31,7 +31,7 @@ x64 is the usual 64-bit Intel or AMD PC. Install help: [English](https://github.
 - **Android app (beta).** A map shows your servers by country, with the delay of the fastest one in each. It has WARP, delay and speed tests, decoys and rules for each app.
 - **Linux and Mac apps (beta).** The same window and engine as on Windows, with VPN mode, the kill switch, WARP and OpenVPN.
 - **WARP looks after itself.** TunRay remembers what got through on each network, and looks for another way when WARP stops working.
-- **A new look.** Settings is on one page, servers you added can go into groups of your own, and you can select several at once.
+- **A new look on Windows, Linux and Mac.** Settings is on one page, servers you added can go into groups of your own, and you can select several at once.
 - **See what a server is good for.** **Check services** opens Telegram, YouTube, Instagram and ChatGPT through it, and **Test speed of working** measures every working server in a group.
 
 The full list is in the [changelog](https://github.com/Mahan-Imanian/tunray/blob/main/CHANGELOG.md).
