@@ -132,13 +132,28 @@ pub async fn register_direct(wireguard: bool) -> Result<Keys> {
     with_backup(API_SLOW, at(None), with_backup(API_SLOW, at(second), at(third))).await
 }
 
-/// An Xray config with one SOCKS inbound that sends traffic out directly with the TLS hello split. Some networks in Iran
-/// block WARP's sign-up by reading that hello, and let it through split.
-pub fn split_relay(port: u16, creds: &crate::xray::config::Credentials) -> Value {
+/// An Xray config that sends traffic out directly with the TLS hello split. Some networks in Iran block WARP's sign-up by
+/// reading that hello, and let it through split. Each port has its own way: the first asks DNS for the address, the others
+/// go to the addresses in `API_ADDRESSES`, for networks that give a wrong one as well.
+pub fn split_relay(ports: [u16; 3], creds: &crate::xray::config::Credentials) -> Value {
+    split_relay_to(ports, creds, API_ADDRESSES.map(|ip| (ip, 443).into()))
+}
+
+fn split_relay_to(ports: [u16; 3], creds: &crate::xray::config::Credentials, [second, third]: [std::net::SocketAddr; 2]) -> Value {
+    let ways = [(ports[0], None), (ports[1], Some(second)), (ports[2], Some(third))];
+    let inbound = |port: u16| json!({ "listen": "127.0.0.1", "port": port, "tag": format!("in{port}"), "protocol": "socks", "settings": { "auth": "password", "accounts": [{ "user": creds.user, "pass": creds.pass }], "udp": false } });
+    let outbound = |port: u16, to: Option<std::net::SocketAddr>| {
+        let mut o = json!({ "protocol": "freedom", "tag": format!("out{port}"), "settings": { "domainStrategy": "UseIPv4" }, "streamSettings": { "finalmask": { "tcp": [crate::antifilter::Fragment::default().mask()] } } });
+        if let Some(to) = to {
+            o["settings"]["redirect"] = json!(to.to_string());
+        }
+        o
+    };
     json!({
         "log": { "loglevel": "warning" },
-        "inbounds": [{ "listen": "127.0.0.1", "port": port, "protocol": "socks", "settings": { "auth": "password", "accounts": [{ "user": creds.user, "pass": creds.pass }], "udp": false } }],
-        "outbounds": [{ "protocol": "freedom", "settings": { "domainStrategy": "UseIPv4" }, "streamSettings": { "finalmask": { "tcp": [crate::antifilter::Fragment::default().mask()] } } }],
+        "inbounds": ways.map(|(port, _)| inbound(port)),
+        "outbounds": ways.map(|(port, to)| outbound(port, to)),
+        "routing": { "rules": ports.map(|port| json!({ "inboundTag": [format!("in{port}")], "outboundTag": format!("out{port}") })) },
     })
 }
 
@@ -146,12 +161,18 @@ pub fn split_relay(port: u16, creds: &crate::xray::config::Credentials) -> Value
 pub async fn register_split(bin: &std::path::Path, wireguard: bool) -> Result<Keys> {
     use crate::xray::process::{free_ports, spawn, wait_port_or_exit};
     let creds = crate::xray::config::Credentials::random();
-    let port = free_ports(1)?[0];
-    let mut child = spawn(bin, &split_relay(port, &creds)).await?;
+    let free = free_ports(3)?;
+    let ports = [free[0], free[1], free[2]];
+    let mut child = spawn(bin, &split_relay(ports, &creds)).await?;
     let r = async {
-        wait_port_or_exit(&mut child, port, Duration::from_secs(5)).await?;
-        let proxy = reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass))?;
-        register(&reqwest::Client::builder().proxy(proxy).connect_timeout(API_CONNECT).build()?, wireguard).await
+        for port in ports {
+            wait_port_or_exit(&mut child, port, Duration::from_secs(5)).await?;
+        }
+        let at = |port: u16| {
+            let proxy = reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass));
+            async move { register(&reqwest::Client::builder().proxy(proxy?).connect_timeout(API_CONNECT).build()?, wireguard).await }
+        };
+        with_backup(API_SLOW, at(ports[0]), with_backup(API_SLOW, at(ports[1]), at(ports[2]))).await
     }
     .await;
     let _ = child.start_kill();
@@ -514,6 +535,48 @@ pub fn retuned(p: &Profile, o: &Options) -> Option<Profile> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The network gives a wrong address for the sign-up's name and blocks that name in a whole hello. Only a known
+    /// address with the hello split is left.
+    #[tokio::test]
+    async fn a_split_hello_goes_to_a_known_address_whatever_dns_says() {
+        use tokio::io::AsyncReadExt;
+        let cores = crate::xray::core::CoreStore::new(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
+        let bin = match cores.active_binary() {
+            Ok((_, bin)) => bin,
+            Err(e) if std::env::var_os("CI").is_some() => panic!("no Xray: {e:#}"),
+            Err(e) => return eprintln!("SKIPPED: no Xray in core/cores: {e:#}"),
+        };
+        let known = [tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap(), tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap()];
+        let creds = crate::xray::config::Credentials::random();
+        let free = crate::xray::process::free_ports(3).unwrap();
+        let mut cfg = split_relay_to([free[0], free[1], free[2]], &creds, [known[0].local_addr().unwrap(), known[1].local_addr().unwrap()]);
+        // A real one is never on this PC, and Xray refuses those unless told otherwise.
+        for o in cfg["outbounds"].as_array_mut().unwrap() {
+            o["settings"]["finalRules"] = json!([{ "action": "allow" }]);
+        }
+        let mut child = crate::xray::process::spawn(&bin, &cfg).await.unwrap();
+        for (port, server) in free[1..].iter().zip(&known) {
+            crate::xray::process::wait_port_or_exit(&mut child, *port, Duration::from_secs(5)).await.unwrap();
+            let proxy = reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)).unwrap();
+            let client = reqwest::Client::builder().proxy(proxy).build().unwrap();
+            // A name no DNS has, as good as a wrong answer.
+            let asked = tokio::spawn(async move { client.get("https://sign-up.invalid/").send().await });
+            let first = async {
+                let (mut c, _) = server.accept().await.unwrap();
+                let mut b = vec![0u8; 4096];
+                let n = c.read(&mut b).await.unwrap();
+                b.truncate(n);
+                b
+            };
+            let first = tokio::time::timeout(Duration::from_secs(5), first).await.expect("nothing reached the known address");
+            assert_eq!(first[0], 0x16, "a TLS hello");
+            let (record, hello) = (u16::from_be_bytes([first[3], first[4]]) as u32, u32::from_be_bytes([0, first[6], first[7], first[8]]));
+            assert!(record < hello, "the hello came whole: {record} of {hello} bytes");
+            asked.abort();
+        }
+        let _ = child.start_kill();
+    }
 
     #[test]
     fn the_terms_time_reads_as_a_utc_date() {

@@ -67,7 +67,7 @@ async fn the_split_relay_for_warp_keys_is_a_config_xray_accepts() {
             return;
         }
     };
-    let cfg = warp::split_relay(21_100, &Credentials::random());
+    let cfg = warp::split_relay([21_100, 21_101, 21_102], &Credentials::random());
     assert_eq!(cfg["outbounds"][0]["streamSettings"]["finalmask"]["tcp"][0]["type"], "fragment");
     vpn_core::xray::core::config_check(&bin, &cfg).await.unwrap();
 }
@@ -79,8 +79,9 @@ async fn the_split_relay_reaches_cloudflare() {
     let cores = vpn_core::xray::core::CoreStore::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cores"));
     let (_, bin) = cores.active_binary().unwrap();
     let creds = Credentials::random();
-    let port = vpn_core::xray::process::free_ports(1).unwrap()[0];
-    let mut child = vpn_core::xray::process::spawn(&bin, &warp::split_relay(port, &creds)).await.unwrap();
+    let free = vpn_core::xray::process::free_ports(3).unwrap();
+    let port = free[0];
+    let mut child = vpn_core::xray::process::spawn(&bin, &warp::split_relay([free[0], free[1], free[2]], &creds)).await.unwrap();
     vpn_core::xray::process::wait_port_or_exit(&mut child, port, std::time::Duration::from_secs(5)).await.unwrap();
     let proxy = reqwest::Proxy::all(format!("socks5h://{}:{}@127.0.0.1:{port}", creds.user, creds.pass)).unwrap();
     // Any HTTP answer means the split TLS hello got through to the API.
