@@ -66,10 +66,16 @@ function Wait-Reading([int]$seconds) {
 function Get-Kinds { @($script:notices | ForEach-Object kind | Where-Object { $_ -in 'gave_way', 'other_vpn_blocked' }) -join ',' }
 function Connect-TunRay([bool]$killSwitch) {
   $s = (Send-Request @{ type = 'get_settings' }).data
-  $s.kill_switch = $killSwitch
-  Confirm-That (Send-Request @{ type = 'set_settings'; settings = $s } 60).ok "the kill switch is set to $killSwitch"
+  # The test server looks names up through Windows, which the kill switch blocks until VPN mode is on.
+  $s.kill_switch = $false
+  Confirm-That (Send-Request @{ type = 'set_settings'; settings = $s } 60).ok 'the kill switch is off'
   Confirm-That (Send-Request @{ type = 'connect'; id = $script:target } 60).ok 'connecting starts'
   Confirm-That (Wait-Phase 'on' 60) 'VPN mode connects'
+  if ($killSwitch) {
+    $s.kill_switch = $true
+    Confirm-That (Send-Request @{ type = 'set_settings'; settings = $s } 60).ok 'the kill switch turns on'
+    Confirm-That (Wait-Phase 'on' 60) 'VPN mode is on with the kill switch'
+  }
   Start-Sleep 3
   Confirm-That (Test-Web) 'the internet works in VPN mode'
 }
