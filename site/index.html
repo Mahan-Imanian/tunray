@@ -16,7 +16,10 @@
 <meta property="og:title" content="TunRay: an extremely fast Xray and OpenVPN client">
 <meta property="og:description" content="Connect through your own VLESS REALITY, XHTTP and OpenVPN servers. Real delay tests, subscriptions, seamless switching and VPN mode.">
 <meta property="og:url" content="https://mahan-imanian.github.io/tunray/">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="TunRay: an extremely fast Xray and OpenVPN client">
 <meta name="twitter:description" content="Connect through your own VLESS REALITY, XHTTP and OpenVPN servers, with real tests and seamless switching.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,6 +38,8 @@
   "applicationCategory": "UtilitiesApplication",
   "operatingSystem": "Windows 10, Windows 11, Linux, macOS 13.3 or later, Android 7.0 or later",
   "description": "A fast Xray and OpenVPN client for Windows, Linux, macOS and Android. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, seamless switching and VPN mode.",
+  "image": "https://mahan-imanian.github.io/tunray/assets/social-preview.png",
+  "screenshot": "https://mahan-imanian.github.io/tunray/screenshots/servers.webp",
   "url": "https://mahan-imanian.github.io/tunray/",
   "downloadUrl": "https://github.com/Mahan-Imanian/tunray/releases/latest",
   "softwareVersion": "0.3.1",
@@ -75,6 +80,7 @@
     <nav class="nav" aria-label="Main">
       <a href="#needs">What it does</a>
       <a href="#speed">Speed</a>
+      <a href="#screens">Screens</a>
       <a href="#start">Get started</a>
       <a href="#modes">Modes</a>
       <a href="#faq">Questions</a>
@@ -179,6 +185,34 @@
         </div>
       </div>
       <p class="fine">Measured on one Windows&nbsp;11 PC on 2 December 2026, with 20&nbsp;Shadowsocks servers running on that PC so the internet stays out of the result. <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">How it was measured</a> and <a href="compare/">the full comparison</a>.</p>
+    </div>
+  </section>
+
+  <section class="sheet light" id="screens" data-tone="light" aria-labelledby="screens-h">
+    <div class="wrap">
+      <h2 id="screens-h">See it in action</h2>
+      <p class="intro">Screenshots of the real app with sample data. Pick one.</p>
+      <div class="screens js-tabs">
+        <div class="shots" role="tablist" aria-label="Screenshots">
+          <button type="button" role="tab" id="shot-servers" aria-controls="view-servers"><img src="screenshots/servers.webp" alt="" width="96" height="60" loading="lazy"><span><b>Pick a server</b><small>Sorted by delay, with its details beside it.</small></span></button>
+          <button type="button" role="tab" id="shot-overview" aria-controls="view-overview"><img src="screenshots/overview.webp" alt="" width="96" height="60" loading="lazy"><span><b>See the connection</b><small>The route, its health and your servers.</small></span></button>
+          <button type="button" role="tab" id="shot-rules" aria-controls="view-rules"><img src="screenshots/rules.webp" alt="" width="96" height="60" loading="lazy"><span><b>Set the rules</b><small>Sites and apps, direct, proxied or blocked.</small></span></button>
+          <button type="button" role="tab" id="shot-settings" aria-controls="view-settings"><img src="screenshots/settings.webp" alt="" width="96" height="60" loading="lazy"><span><b>Make it yours</b><small>Theme, language and what happens at startup.</small></span></button>
+          <button type="button" role="tab" id="shot-persian" aria-controls="view-persian"><img src="screenshots/persian.webp" alt="" width="96" height="60" loading="lazy"><span><b>Use it in Persian</b><small>Right to left. Also in Chinese and Russian.</small></span></button>
+        </div>
+        <div class="view">
+          <div id="view-servers" role="tabpanel" aria-labelledby="shot-servers"><img src="screenshots/servers.webp" alt="The TunRay server list sorted by delay, from 47 to 241 ms, with the details of the connected server" width="2030" height="1200" loading="lazy"></div>
+          <div id="view-overview" role="tabpanel" aria-labelledby="shot-overview"><img src="screenshots/overview.webp" alt="The TunRay overview while connected: the route through the server, the health checks and the server counts" width="2030" height="1200" loading="lazy"></div>
+          <div id="view-rules" role="tabpanel" aria-labelledby="shot-rules"><img src="screenshots/rules.webp" alt="The Rules page with four rules: direct, through the proxy and blocked" width="2030" height="1200" loading="lazy"></div>
+          <div id="view-settings" role="tabpanel" aria-labelledby="shot-settings"><img src="screenshots/settings.webp" alt="General settings with the theme, the language and the startup options" width="2030" height="1200" loading="lazy"></div>
+          <div id="view-persian" role="tabpanel" aria-labelledby="shot-persian"><img src="screenshots/persian.webp" alt="The TunRay server list in Persian, laid out right to left" width="2030" height="1200" loading="lazy"></div>
+        </div>
+      </div>
+      <div class="phones">
+        <div><h3>The same engine on Android</h3><p>Home puts your servers on a map, with the delay of the fastest one in each country. Test, connect and set up WARP from the same screen.</p><a class="btn glass" href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/android.md">More about Android</a></div>
+        <img src="assets/android-home-light.png" alt="Home in TunRay for Android: a map with Germany in colour, connected to Frankfurt with 48 ms" width="720" height="1480" loading="lazy">
+        <img src="assets/android-servers-light.png" alt="The server list in TunRay for Android, sorted by delay" width="720" height="1434" loading="lazy">
+      </div>
     </div>
   </section>
 

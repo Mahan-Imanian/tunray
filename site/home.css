@@ -81,8 +81,13 @@
 .shots small { display:block; margin-top:2px; color:#4c5253; font-size:14px; line-height:1.35; }
 .shots [aria-selected="true"] { background:#000; color:#fff; } .shots [aria-selected="true"] small { color:#c3c9c9; }
 @media (hover:hover) { .shots [aria-selected="false"]:hover { background:#e4e8e8; } }
-.view { border-radius:20px; overflow:hidden; background:#101213; box-shadow:0 34px 70px -24px rgba(0,0,0,.45); }
+.view { border-radius:20px; overflow:hidden; background:#fbfefd; box-shadow:0 34px 70px -24px rgba(0,0,0,.45); }
 .view img { width:100%; }
+.phones { display:grid; grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,270px)); gap:clamp(20px,3vw,44px); align-items:center; margin-top:clamp(56px,8vw,110px); }
+.phones h3 { font-size:clamp(26px,2.8vw,40px); font-weight:500; line-height:1.08; letter-spacing:-.03em; }
+.phones p { max-width:30em; margin:16px 0 26px; color:#4c5253; }
+.phones img { width:100%; height:auto; aspect-ratio:720/1434; object-fit:cover; object-position:top; border-radius:28px; border:1px solid #d5dede; }
+@media (max-width:760px) { .phones { grid-template-columns:repeat(2,minmax(0,1fr)); } .phones > div { grid-column:1/-1; } .phones img { border-radius:18px; } }
 .ready .view img { animation:show .3s ease-out; }
 @keyframes show { from { opacity:.35; } }
 
