@@ -108,7 +108,8 @@ transport, address and port you choose, without looking.
 WARP needs keys from Cloudflare first. If your network blocks that request, TunRay
 sends it through one of your servers that passed a test in the last day, so
 Cloudflare sees that server's address. With no such server, connect to another
-network once, such as a phone hotspot. TunRay keeps the keys.
+network once, such as a phone hotspot. TunRay keeps the keys once it has found a
+WARP server that works. A search that finds none asks for new keys next time.
 
 **WARP country**, in **Settings › Connection** and in a WARP server's panel,
 lists the countries you have a server in. Pick one and TunRay reaches WARP
