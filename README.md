@@ -155,6 +155,18 @@ It's a beta. Android asks you to allow installs from the app you open the APK
 with. Home shows the countries of your servers on a map, with the delay of the
 fastest one in each. [TunRay for Android](docs/android.md) has the details.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-home-dark.png">
+    <img src="docs/assets/android-home-light.png" alt="Home in TunRay for Android with sample data: a map with Germany in colour, connected to Frankfurt with 48 ms." width="300">
+  </picture>
+  &nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-servers-dark.png">
+    <img src="docs/assets/android-servers-light.png" alt="The Servers page in TunRay for Android with sample data: seven servers sorted by delay, from 48 ms up." width="300">
+  </picture>
+</p>
+
 </details>
 
 <details>

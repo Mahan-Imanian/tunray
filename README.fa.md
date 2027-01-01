@@ -89,6 +89,18 @@ winget install MahanImanian.TunRay
 
 برنامهٔ اندروید با همان موتور کار میکند و به اندروید ۷ یا بالاتر نیاز دارد. این نسخه آزمایشی است. موقع نصب، اندروید از شما میخواهد نصب از برنامه‌ای را که فایل را با آن باز کرده‌اید مجاز کنید. [جزئیات (انگلیسی)](docs/android.md)
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-home-dark.png">
+    <img src="docs/assets/android-home-light.png" alt="صفحه خانه TunRay در اندروید با داده نمونه: نقشهای با آلمان رنگی، متصل به Frankfurt با تأخیر 48 میلی ثانیه." width="300">
+  </picture>
+  &nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-servers-dark.png">
+    <img src="docs/assets/android-servers-light.png" alt="صفحه سرورهای TunRay در اندروید با داده نمونه: هفت سرور به ترتیب تأخیر، از 48 میلی ثانیه به بالا." width="300">
+  </picture>
+</p>
+
 نسخهٔ لینوکس همان سه حالت، kill switch و پشتیبانی OpenVPN را دارد. این نسخه آزمایشی است و به systemd و glibc 2.35 یا بالاتر نیاز دارد، یعنی اوبونتو ۲۲٫۰۴ یا جدیدتر. [جزئیات (انگلیسی)](docs/linux.md)
 
 نسخهٔ مک برای macOS 13.3 یا بالاتر است. این نسخه آزمایشی است و تا امروز فقط روی مک‌های آزمایشی GitHub اجرا شده است. چون امضای اپل ندارد، بار اول مک جلوی آن را می‌گیرد: در **System Settings › Privacy & Security** روی **Open Anyway** بزنید. [جزئیات (انگلیسی)](docs/macos.md)

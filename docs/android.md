@@ -5,6 +5,18 @@ pinned Xray build. The screens are made for phones and tablets. This is a beta: 
 has been tested on virtual devices with Android 9 and 13, with no full check on a
 real phone yet.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/android-home-dark.png">
+    <img src="assets/android-home-light.png" alt="Home in TunRay for Android with sample data: a map with Germany in colour, connected to Frankfurt with 48 ms." width="300">
+  </picture>
+  &nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/android-servers-dark.png">
+    <img src="assets/android-servers-light.png" alt="The Servers page in TunRay for Android with sample data: seven servers sorted by delay, from 48 ms up." width="300">
+  </picture>
+</p>
+
 ## What you need
 
 - Android 7.0 or later.
