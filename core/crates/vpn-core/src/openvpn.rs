@@ -3,7 +3,11 @@
 //! The pinned OpenVPN build and what TunRay adds to a sanitised config before the service runs it.
 //! OpenVPN is GPLv2 (with the OpenSSL exception), shipped as a separate program. See THIRD-PARTY-NOTICES.md.
 
+/// The newest with an official Windows installer. 2.7 has no Wintun driver, which VPN mode uses there.
+#[cfg(not(target_os = "macos"))]
 pub const VERSION: &str = "2.6.23";
+#[cfg(target_os = "macos")]
+pub const VERSION: &str = "2.6.24";
 
 /// From OpenVPN Inc.'s signed installers for each processor, OpenVPN-2.6.23-I002-amd64.msi, -x86.msi and -arm64.msi.
 /// scripts/fetch-cores.ps1 extracts these and checks the same hashes.

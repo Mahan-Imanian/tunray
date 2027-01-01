@@ -51,10 +51,10 @@ sections for the other systems say what their packages carry.
 
 The Linux packages don't carry OpenVPN. They use the distribution's own `openvpn` package.
 
-### OpenVPN 2.6.23 for macOS
+### OpenVPN 2.6.24 for macOS
 
-- What: `openvpn` in `cores/openvpn-2.6.23` of the Mac app, a separate program that TunRay starts for OpenVPN servers.
-  `scripts/build-openvpn-macos.sh` builds it, unchanged, from `openvpn-2.6.23.tar.gz` and checks every source file
+- What: `openvpn` in `cores/openvpn-2.6.24` of the Mac app, a separate program that TunRay starts for OpenVPN servers.
+  `scripts/build-openvpn-macos.sh` builds it, unchanged, from `openvpn-2.6.24.tar.gz` and checks every source file
   against a pinned SHA-256 hash.
 - Built into it: OpenSSL 3.6.5 (Apache License 2.0), LZO 2.10 (GNU General Public License version 2 or later) and
   LZ4 1.10.0's library (BSD 2-Clause).

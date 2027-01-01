@@ -278,8 +278,9 @@ Logs.
 
 In VPN mode, Xray runs in front of OpenVPN, so your rules apply to OpenVPN
 servers too. If another VPN blocks Xray's adapter, OpenVPN runs on its own,
-without rules. The service runs OpenVPN 2.6.23 itself (the official Windows
-build, every file checked against a pinned SHA-256):
+without rules. The service runs OpenVPN itself: on Windows the official 2.6.23
+build, every file checked against a pinned SHA-256, on a Mac 2.6.24 built from
+its pinned source, and on Linux the distribution's own package:
 
 1. The engine sanitises the `.ovpn` on import, keeping an allow-list of client
    options and inline certificates and keys. Certificate and key files the
