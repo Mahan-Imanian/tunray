@@ -13,15 +13,15 @@
 <link rel="icon" type="image/png" href="assets/icon-128.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="TunRay">
-<meta property="og:title" content="TunRay: an extremely fast Xray and OpenVPN client">
-<meta property="og:description" content="Tests all your servers automatically and connects to the fastest. An Xray and OpenVPN client for Windows, Linux, macOS and Android.">
+<meta property="og:title" content="TunRay finds a way through">
+<meta property="og:description" content="When a server is blocked, its smart scanner tries other ways in, such as splits, decoys and WARP. For Windows, Android, Linux and Mac.">
 <meta property="og:url" content="https://mahan-imanian.github.io/tunray/">
-<meta property="og:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.png">
+<meta property="og:image" content="https://mahan-imanian.github.io/tunray/assets/social-preview.jpg">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="TunRay: an extremely fast Xray and OpenVPN client">
-<meta name="twitter:description" content="Connect through your own VLESS REALITY, XHTTP and OpenVPN servers. For Windows, Linux, macOS and Android.">
+<meta name="twitter:title" content="TunRay finds a way through">
+<meta name="twitter:description" content="When a server is blocked, its smart scanner tries other ways in, such as splits, decoys and WARP. For Windows, Android, Linux and Mac.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
@@ -38,7 +38,7 @@
   "applicationCategory": "UtilitiesApplication",
   "operatingSystem": "Windows 10, Windows 11, Linux, macOS 13.3 or later, Android 7.0 or later",
   "description": "A fast Xray and OpenVPN client for Windows, Linux, macOS and Android. Connect through your own VLESS REALITY, XHTTP, Trojan, Shadowsocks, VMess and OpenVPN servers, with real delay tests, subscriptions, fast switching and VPN mode.",
-  "image": "https://mahan-imanian.github.io/tunray/assets/social-preview.png",
+  "image": "https://mahan-imanian.github.io/tunray/assets/social-preview.jpg",
   "screenshot": "https://mahan-imanian.github.io/tunray/screenshots/servers.webp",
   "url": "https://mahan-imanian.github.io/tunray/",
   "downloadUrl": "https://github.com/Mahan-Imanian/tunray/releases/latest",
@@ -65,7 +65,7 @@
   "mainEntity": [
     { "@type": "Question", "name": "Does TunRay come with servers?", "acceptedAnswer": { "@type": "Answer", "text": "No. TunRay connects through servers you already have: your own, or from a provider that gives you share links, a subscription or OpenVPN .ovpn files." } },
     { "@type": "Question", "name": "How is TunRay different from v2rayN or NekoRay?", "acceptedAnswer": { "@type": "Answer", "text": "It uses the same Xray engine, so your links work as they are. TunRay tests every server with a real request, connects only once a request gets through, switches servers on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne." } },
-    { "@type": "Question", "name": "Which systems does TunRay run on?", "acceptedAnswer": { "@type": "Answer", "text": "Windows 10 and 11 on x64 and ARM64, 32-bit Windows 10, Linux on x86_64 and arm64 (Ubuntu 22.04 or newer, Fedora and similar), macOS 13.3 or later, and Android 7.0 or later. The ARM64 and 32-bit Windows versions and the Linux, Mac and Android apps are in beta. On Windows 10 the installer downloads Microsoft Edge WebView2 if it is missing." } },
+    { "@type": "Question", "name": "Which systems does TunRay run on?", "acceptedAnswer": { "@type": "Answer", "text": "Windows 10 and 11 on x64 and ARM64, 32-bit Windows 10, Linux on x86_64 and arm64 (Ubuntu 22.04 or newer, Fedora and similar), macOS 13.3 or later, and Android 7.0 or later. On Windows 10 the installer downloads Microsoft Edge WebView2 if it is missing." } },
     { "@type": "Question", "name": "Which mode should I use?", "acceptedAnswer": { "@type": "Answer", "text": "Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode." } },
     { "@type": "Question", "name": "Does TunRay collect any data?", "acceptedAnswer": { "@type": "Answer", "text": "No. There are no accounts or telemetry. TunRay talks only to your servers, your subscription addresses, the test address you choose and, after each connect, Cloudflare's 1.1.1.1 through your server, to show the IP address sites see. When a connection fails, it also checks the test address and public addresses of Cloudflare, Google and Quad9 directly. In VPN mode, name lookups go through your server to public DNS resolvers. It checks GitHub for a new version when it opens and every 6 hours, and you can turn that off." } }
   ]
@@ -119,7 +119,7 @@
       <div class="actions">
         <a class="btn solid" href="https://github.com/Mahan-Imanian/tunray/releases/latest"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.5 13.5h11"/></svg>Download TunRay</a>
       </div>
-      <p class="small">Free for Windows&nbsp;10 and&nbsp;11, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/linux.md">Linux</a>, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/macos.md">macOS&nbsp;13.3</a> and <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/android.md">Android&nbsp;7</a> or later. All but Windows are in beta. You bring the servers.</p>
+      <p class="small">Free for Windows&nbsp;10 and&nbsp;11, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/linux.md">Linux</a>, <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/macos.md">macOS&nbsp;13.3</a> and <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/android.md">Android&nbsp;7</a> or later. You bring the servers.</p>
     </div>
   </div>
 
@@ -153,38 +153,27 @@
 
   <section class="sheet dark" id="speed" data-tone="dark" aria-labelledby="speed-h">
     <div class="wrap">
-      <h2 id="speed-h">TunRay vs Throne vs v2rayN</h2>
-      <div class="versus">
-        <div class="us">
-          <p class="who">TunRay 0.2.6</p>
-          <p class="num">81<small>ms</small></p>
-          <div class="base">
-            <p class="say">to test 20 servers in its fastest run. Over six runs it took <span class="nb">81–120 ms</span>.</p>
-            <dl>
-              <div><dt>12–28× faster than v2rayN&nbsp;8.0.2</dt><dd>and 2–3.6× faster than Throne&nbsp;1.4.6, on the same servers.</dd></div>
-              <div><dt>Switches in 12–18 ms</dt><dd>That's how long requests failed while it moved to another server.</dd></div>
-            </dl>
-          </div>
-        </div>
-        <div class="them">
-          <p>Each client's fastest run, replayed at real speed.</p>
-          <div id="race">
-            <div class="lane own"><span class="name"><b>TunRay</b> <span>0.2.6</span></span><span class="time" data-ms="81">81<small>ms</small></span><span class="track"><span class="fill" style="--w:5.79%"></span></span></div>
-            <div class="lane"><span class="name"><b>Throne</b> <span>1.4.6</span></span><span class="time" data-ms="268">268<small>ms</small></span><span class="track"><span class="fill" style="--w:19.16%"></span></span></div>
-            <div class="lane"><span class="name"><b>v2rayN</b> <span>8.0.2</span></span><span class="time" data-ms="1399">1,399<small>ms</small></span><span class="track"><span class="fill" style="--w:100%"></span></span></div>
-          </div>
-          <div><button class="btn glass" id="replay" type="button" hidden>Replay</button></div>
-          <div class="gaps">
-            <p>How long requests fail during a switch</p>
-            <dl>
-            <div><dt>TunRay</dt><dd>12–18 ms</dd></div>
-            <div><dt>Throne</dt><dd>216–249 ms</dd></div>
-            <div><dt>v2rayN</dt><dd>740–778 ms</dd></div>
-            </dl>
-          </div>
+      <h2 id="speed-h">17 tests in the time of one</h2>
+      <p class="intro">At its fastest, v2rayN needs 1.4 seconds to test 20 servers. TunRay can test them 17 times in that.</p>
+      <div class="board">
+        <div class="board-top"><p>Full tests finished in 1.4 seconds</p><button class="btn" id="replay" type="button" hidden>Replay</button></div>
+        <div id="race">
+          <div class="lane own"><span class="name"><b>TunRay</b> <span>0.2.6</span></span><span class="time" data-ms="81">17</span><span class="track"><span class="fill"><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i><i style="width:5.79%"></i></span></span></div>
+          <div class="lane"><span class="name"><b>Throne</b> <span>1.4.6</span></span><span class="time" data-ms="268">5</span><span class="track"><span class="fill"><i style="width:19.16%"></i><i style="width:19.16%"></i><i style="width:19.16%"></i><i style="width:19.16%"></i><i style="width:19.16%"></i></span></span></div>
+          <div class="lane"><span class="name"><b>v2rayN</b> <span>8.0.2</span></span><span class="time" data-ms="1399">1</span><span class="track"><span class="fill"><i style="width:100.00%"></i></span></span></div>
         </div>
       </div>
-      <p class="fine">Measured on one Windows&nbsp;11 PC on 2 December 2026, with 20&nbsp;Shadowsocks servers running on that PC so the internet stays out of the result. <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">How it was measured</a> and <a href="compare/">the full comparison</a>.</p>
+      <div class="results">
+        <table>
+          <thead><tr><td></td><th scope="col">Testing 20 servers</th><th scope="col">Offline while switching</th></tr></thead>
+          <tbody>
+            <tr class="own"><th scope="row">TunRay</th><td>81–120 ms</td><td>12–18 ms</td></tr>
+            <tr><th scope="row">Throne</th><td>268–288 ms</td><td>216–249 ms</td></tr>
+            <tr><th scope="row">v2rayN</th><td>1,399–2,266 ms</td><td>740–778 ms</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fine">The chart uses each client's fastest run. Measured on one Windows&nbsp;11 PC on 2 December 2026, with 20&nbsp;Shadowsocks servers running on that PC so the internet stays out of the result. <a href="https://github.com/Mahan-Imanian/tunray/blob/main/docs/benchmark.md">How it was measured</a> and <a href="compare/">the full comparison</a>.</p>
     </div>
   </section>
 
@@ -220,21 +209,21 @@
     <div class="wrap">
       <h2 id="start-h">From download to connected</h2>
       <ol class="steps">
-        <li><div class="scene" aria-hidden="true"><div class="card s-paste">vless://…<br>hy2://…<br>trojan://…</div></div><h3><span>1</span>Add servers</h3><p>Paste links, a subscription or a QR screenshot anywhere in the window, or drop <code>.ovpn</code> files on it.</p></li>
-        <li><div class="scene" aria-hidden="true"><div class="card s-test"><div>Backup<b>82 ms</b></div><div>Main<b>159 ms</b></div><div>Old<b class="no">failed</b></div></div></div><h3><span>2</span>Let it test</h3><p>New servers are tested straight away. The fastest working ones rise to the top.</p></li>
-        <li><div class="scene" aria-hidden="true"><div class="s-path"><span>This PC</span><span>Server</span><span>Internet</span></div><div class="s-go">Connect</div></div><h3><span>3</span>Connect</h3><p>Double-click a server. The sidebar shows the path from this PC through it.</p></li>
-        <li><div class="scene" aria-hidden="true"><div class="card s-mode"><span>VPN</span><span>Whole PC</span><span>Apps</span></div></div><h3><span>4</span>Choose who uses it</h3><p>Every app, the ones that follow the system proxy, or only those you set up.</p></li>
+        <li><img src="assets/step-add.webp" alt="" width="900" height="900" loading="lazy"><h3><span>1</span>Add servers</h3><p>Paste links, a subscription or a QR screenshot anywhere in the window, or drop <code>.ovpn</code> files on it.</p></li>
+        <li><img src="assets/step-test.webp" alt="" width="900" height="900" loading="lazy"><h3><span>2</span>Let it test</h3><p>TunRay tests them straight away and puts the fastest first. Blocked servers are tried again in other ways.</p></li>
+        <li><img src="assets/step-go.webp" alt="" width="900" height="900" loading="lazy"><h3><span>3</span>Connect</h3><p>Double-click a server. If it stops answering later, TunRay finds you another one.</p></li>
+        <li><img src="assets/step-mode.webp" alt="" width="900" height="900" loading="lazy"><h3><span>4</span>Choose who uses it</h3><p>Every app, the ones that follow the system proxy, or only those you set up.</p></li>
       </ol>
       <div class="install js-tabs">
         <div class="seg" role="tablist" aria-label="Your system">
           <button type="button" role="tab" id="os-win" aria-controls="os-panel-win">Windows</button>
-          <button type="button" role="tab" id="os-linux" aria-controls="os-panel-linux">Linux <span>beta</span></button>
-          <button type="button" role="tab" id="os-mac" aria-controls="os-panel-mac">Mac <span>beta</span></button>
-          <button type="button" role="tab" id="os-android" aria-controls="os-panel-android">Android <span>beta</span></button>
+          <button type="button" role="tab" id="os-linux" aria-controls="os-panel-linux">Linux</button>
+          <button type="button" role="tab" id="os-mac" aria-controls="os-panel-mac">Mac</button>
+          <button type="button" role="tab" id="os-android" aria-controls="os-panel-android">Android</button>
         </div>
         <div class="how" id="os-panel-win" role="tabpanel" aria-labelledby="os-win">
           <div>
-            <p>Take the <code>x64-setup.exe</code> installer. It asks for administrator rights once, to set up the small service VPN mode needs. The <code>x64-portable.zip</code> runs from any folder, without VPN mode or OpenVPN. For Windows on ARM take <code>arm64-setup.exe</code>, and for 32-bit Windows&nbsp;10 <code>x86-setup.exe</code>. Both are in beta.</p>
+            <p>Take the <code>x64-setup.exe</code> installer. It asks for administrator rights once, to set up the small service VPN mode needs. The <code>x64-portable.zip</code> runs from any folder, without VPN mode or OpenVPN. For Windows on ARM take <code>arm64-setup.exe</code>, and for 32-bit Windows&nbsp;10 <code>x86-setup.exe</code>.</p>
             <p>The installer isn't code-signed yet, so Windows will probably say "Windows protected your PC". Choose More info, then Run anyway. GitHub Actions builds every release from the tagged source, and <code>SHA256SUMS.txt</code> lets you check your download.</p>
           </div>
           <div class="box"><div>Or install it with winget<button class="copy" type="button" data-copy="cmd-win" hidden>Copy</button></div><code id="cmd-win">winget install MahanImanian.TunRay</code></div>
@@ -317,7 +306,7 @@
       <div>
         <details><summary>Does TunRay come with servers?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>No. It connects through servers you already have: your own, or from a provider that gives you share links, a subscription or OpenVPN files.</p></details>
         <details><summary>How is it different from v2rayN or NekoRay?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>It uses the same Xray engine, so your links work as they are.</p><p>TunRay tests every server with a real request, connects only once a request gets through, switches on the same local ports, and recovers on its own. It can import your servers from v2rayN, NekoRay and Throne.</p><p><a href="compare/">Full comparison with v2rayN and Throne</a> · <a href="migrate/">How to switch</a></p></details>
-        <details><summary>Which systems does it run on?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>Windows&nbsp;10 and&nbsp;11 on x64 and ARM64, 32-bit Windows&nbsp;10, Linux on x86_64 and arm64 (Ubuntu&nbsp;22.04 or newer, Fedora and similar), macOS&nbsp;13.3 or later, and Android&nbsp;7.0 or later. The ARM64 and 32-bit Windows versions and the Linux, Mac and Android apps are in beta.</p><p>On Windows&nbsp;10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
+        <details><summary>Which systems does it run on?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>Windows&nbsp;10 and&nbsp;11 on x64 and ARM64, 32-bit Windows&nbsp;10, Linux on x86_64 and arm64 (Ubuntu&nbsp;22.04 or newer, Fedora and similar), macOS&nbsp;13.3 or later, and Android&nbsp;7.0 or later.</p><p>On Windows&nbsp;10 the installer downloads Microsoft Edge WebView2 if it's missing.</p></details>
         <details><summary>Which mode should I use?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>Whole PC for browsers and most apps, App ports when only one or two apps should use the connection, and VPN mode for games and apps that ignore proxy settings. OpenVPN servers always run in VPN mode.</p></details>
         <details><summary>Does it collect any data?<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>No. There are no accounts or telemetry.</p><p>TunRay talks only to your servers, your subscription addresses, the test address you choose and, after each connect, Cloudflare's 1.1.1.1 through your server, to show the IP address sites see; when a connection fails it also checks the test address and public addresses of Cloudflare, Google and Quad9 directly, to tell you where the problem is. In VPN mode, name lookups go through your server to public DNS resolvers.</p><p>It checks GitHub for a new version when it opens and every 6&nbsp;hours, and you can turn that off.</p><p><a href="privacy/">Every connection TunRay makes</a></p></details>
       </div>

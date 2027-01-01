@@ -27,7 +27,7 @@ jobs:
           mkdir -p _site/assets _site/screenshots
           cp -r site/. _site/
           cp ui/src-tauri/icons/128x128.png _site/assets/icon-128.png
-          cp docs/assets/social-preview.png docs/assets/android-home-light.png docs/assets/android-servers-light.png docs/assets/release-*.* _site/assets/
+          cp docs/assets/social-preview.jpg docs/assets/android-home-light.png docs/assets/android-servers-light.png docs/assets/release-*.* docs/assets/step-*.webp _site/assets/
           cp docs/screenshots/*.webp _site/screenshots/
 
       - uses: actions/configure-pages@v5

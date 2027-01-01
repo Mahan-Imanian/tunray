@@ -76,25 +76,27 @@
   });
   all(".js-tabs [role=tablist]").forEach(function (l) { if (l !== needs) tabs(l); });
 
-  /* The race replays each client's fastest run at real speed. */
-  var lanes = all("#race .lane"), replay = document.getElementById("replay");
-  function set(lane, f) {
-    var time = lane.querySelector(".time"), ms = +time.dataset.ms;
-    lane.querySelector(".fill").style.setProperty("--p", f.toFixed(4));
-    time.firstChild.nodeValue = Math.round(f * ms).toLocaleString("en-US");
+  /* The race replays the time v2rayN needs for one test, and counts the tests each client finishes in it. */
+  var lanes = all("#race .lane"), replay = document.getElementById("replay"), LENGTH = 1399;
+  function show(ms) {
+    lanes.forEach(function (l) {
+      var time = l.querySelector(".time");
+      l.querySelector(".fill").style.setProperty("--p", (ms / LENGTH).toFixed(4));
+      time.textContent = Math.floor(ms / +time.dataset.ms);
+    });
   }
   function run() {
-    if (still()) { lanes.forEach(function (l) { set(l, 1); }); return; }
+    if (still()) { show(LENGTH); return; }
     var t0 = performance.now(); replay.disabled = true;
     (function frame(now) {
-      var done = 0;
-      lanes.forEach(function (l) { var f = Math.min(Math.max(0, now - t0) / +l.querySelector(".time").dataset.ms, 1); set(l, f); if (f === 1) done++; });
-      if (done < lanes.length) requestAnimationFrame(frame); else replay.disabled = false;
+      var ms = Math.min(Math.max(0, now - t0), LENGTH);
+      show(ms);
+      if (ms < LENGTH) requestAnimationFrame(frame); else replay.disabled = false;
     })(t0);
   }
   replay.hidden = false;
   if (!still()) {
-    lanes.forEach(function (l) { set(l, 0); });
+    show(0);
     var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { io.disconnect(); setTimeout(run, 250); } }, { threshold: 0.5 });
     io.observe(document.getElementById("race"));
   }
