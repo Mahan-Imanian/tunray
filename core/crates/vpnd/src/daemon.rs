@@ -1962,7 +1962,7 @@ impl Daemon {
                         second: o.second,
                         port: o.port,
                         address: o.address,
-                        through: inner.warp_carrier(p).map(|e| e.name.clone()),
+                        through: inner.warp_country().and_then(|_| vpn_core::chain::entry_of(&inner.with_entry(p))).filter(|e| !vpn_core::chain::is_dead_end(e)).map(|e| e.name),
                     }),
                     country: judge.read(p),
                     steady: r.steady,
