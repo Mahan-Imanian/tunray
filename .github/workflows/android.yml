@@ -17,6 +17,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Add the translations and the licences
+        run: |
+          node scripts/android-strings.mjs
+          cp THIRD-PARTY-NOTICES.md android/app/src/main/assets/licences.txt
       - name: Fetch the SDK
         run: |
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
