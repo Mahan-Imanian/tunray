@@ -1791,10 +1791,11 @@ impl Daemon {
 
     /// A failure that another connected VPN may have caused. It names that VPN, and no check of the network runs, since
     /// it would go through that VPN and say nothing about the server.
-    fn other_vpn_failure(&self, kind: &str, server: String, kept: Option<String>, title: String, detail: String, vpn: &str) {
+    #[allow(clippy::too_many_arguments)]
+    fn other_vpn_failure(&self, kind: &str, server: String, kept: Option<String>, title: String, detail: String, vpn: &str, always: bool) {
         self.push_log("error", "app", format!("{vpn} is connected and may be what stopped VPN mode. Disconnect it or turn off its firewall or kill switch, or use App ports or Whole PC."));
         // A recovery's tries only go to the log, as in failure(), or a retry loop would repeat this notice.
-        if self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
+        if !always && self.recovering.load(std::sync::atomic::Ordering::SeqCst) {
             return;
         }
         let _ = self.events.send(Event::Notice {
@@ -5987,27 +5988,30 @@ impl Daemon {
                         let here = status.error.as_deref().is_some_and(local_failure);
                         self.push_log("error", "app", format!("{} didn't answer after VPN mode went live: {}", p.name, status.error.as_deref().unwrap_or_default()));
                         let firewall = status.error.as_deref().is_some_and(|e| e.contains(vpn_svc::proto::FIREWALL_BLOCKED));
+                        // VPN mode really went off, so that's told during a recovery too. Only the loop that starts it again
+                        // has said so already.
+                        let tell = self.vpn_retry().is_none();
                         let stopped = if firewall { "A firewall blocks VPN mode" } else { "VPN mode stopped" };
                         match back {
                             Some((id, name)) if let Some(vpn) = &other_vpn => {
-                                self.other_vpn_failure("switch_failed", p.name.clone(), Some(name.clone()), format!("{} didn't answer", p.name), format!("Back on {name}. {why}"), vpn);
+                                self.other_vpn_failure("switch_failed", p.name.clone(), Some(name.clone()), format!("{} didn't answer", p.name), format!("Back on {name}. {why}"), vpn, tell);
                                 self.queue(id).await;
                             }
                             None if let Some(vpn) = &other_vpn => {
-                                self.other_vpn_failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, vpn);
+                                self.other_vpn_failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why, vpn, tell);
                                 self.retry_vpn(blocked, p.id.clone());
                             }
                             Some((id, name)) => {
                                 let title = if here { stopped.to_string() } else { format!("{} didn't answer", p.name) };
-                                let check = self.failure(if here { "vpn_failed" } else { "switch_failed" }, p.name.clone(), Some(name.clone()), title, format!("Back on {name}. {why}"), false);
+                                let check = self.failure(if here { "vpn_failed" } else { "switch_failed" }, p.name.clone(), Some(name.clone()), title, format!("Back on {name}. {why}"), tell);
                                 self.queue_after(check, id).await;
                             }
                             None if here => {
-                                self.failure("vpn_failed", p.name.clone(), None, stopped.to_string(), why, false);
+                                self.failure("vpn_failed", p.name.clone(), None, stopped.to_string(), why, tell);
                                 self.retry_vpn(blocked, p.id.clone());
                             }
                             None => {
-                                let check = self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why.clone(), false);
+                                let check = self.failure("connect_failed", p.name.clone(), None, format!("Couldn't connect to {}", p.name), why.clone(), tell);
                                 self.after_failed_connect(p, &why, check, self.picked_itself(self.conn_gen.load(std::sync::atomic::Ordering::SeqCst)));
                                 self.retry_vpn(blocked, p.id.clone());
                                 self.scout_after_failed_connect(p, status.error.as_deref().unwrap_or_default());
@@ -6414,7 +6418,7 @@ impl Daemon {
                 // another VPN only say that VPN may be the reason, since a slow or failing resolver looks the same.
                 let other = !text.contains(vpn_svc::proto::FIREWALL_BLOCKED) && other_label.is_some() && other_vpn_may_block(&text);
                 let mut check = if other && let Some(vpn) = other_label.as_ref() {
-                    self.other_vpn_failure("vpn_failed", profile.name.clone(), stays.clone(), format!("Couldn't start VPN mode through {}", profile.name), plain_error(&text), vpn);
+                    self.other_vpn_failure("vpn_failed", profile.name.clone(), stays.clone(), format!("Couldn't start VPN mode through {}", profile.name), plain_error(&text), vpn, false);
                     None
                 } else if text.contains(vpn_svc::proto::FIREWALL_BLOCKED) {
                     // Not the server's fault, so no server diagnosis: the way out is on this PC.

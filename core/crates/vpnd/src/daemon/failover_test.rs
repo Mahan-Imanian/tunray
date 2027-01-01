@@ -983,6 +983,48 @@ async fn a_refused_start_keeps_the_session_the_service_still_runs() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The service ends a session whose check after going live failed, also while TunRay already looks for another server.
+#[tokio::test(flavor = "multi_thread")]
+async fn vpn_mode_that_ends_after_going_live_is_always_told() {
+    use vpn_svc::proto::{Event, QUICK_CHECK_FAILED, Status};
+    let server = vpn_core::parse::parse_link("trojan://pw@192.0.2.1:443#live").unwrap();
+    // A fault on this PC, and a server that went silent. Under the block neither needs a look at the network.
+    for (error, blocking, kind) in [("VPN adapter did not come up", false, "vpn_failed"), ("no answer", true, "connect_failed")] {
+        for (recovers, retries) in [(false, false), (true, false), (true, true)] {
+            let dir = std::env::temp_dir().join(format!("tunray-told-{kind}-{recovers}-{retries}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let daemon = Daemon::new(dir.clone(), vpn_core::xray::core::CoreStore::new(dir.join("cores")));
+            *daemon.svc.lock().await = Some(Arc::new(crate::vpnsvc::SvcLink::fake(|_| Ok(serde_json::json!({})))));
+            {
+                let mut inner = daemon.inner.lock().await;
+                (inner.settings.vpn_mode, inner.settings.kill_switch, inner.settings.auto_switch) = (true, blocking, false);
+                inner.profiles = vec![server.clone()];
+                inner.phase = vpn_ipc::ConnPhase::On;
+                inner.vpn = Some((server.clone(), 1));
+            }
+            daemon.recovering.store(recovers, SeqCst);
+            if retries {
+                *daemon.vpn_retry.lock().unwrap() = Some(Default::default());
+            }
+            let mut events = daemon.events.subscribe();
+            let status = Status { blocking, error: Some(format!("{QUICK_CHECK_FAILED}: {error}")), ..Default::default() };
+            daemon.on_svc_event(Event::Status { status }).await;
+            assert_eq!(on(&daemon).await, None);
+            let told: Vec<String> = std::iter::from_fn(|| events.try_recv().ok())
+                .filter_map(|e| match e {
+                    vpn_ipc::Event::Notice { kind, .. } => kind,
+                    _ => None,
+                })
+                .collect();
+            // The loop that starts VPN mode again has said so already, and each of its tries only goes to the log.
+            let expected: &[&str] = if retries { &[] } else { &[kind] };
+            assert_eq!(told, expected, "recovers: {recovers}, retries: {retries}");
+            drop(daemon);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}
+
 /// Waits for the notes about VPN mode to be on disk, then drops the engine without its cleanup.
 async fn crash(daemon: Arc<Daemon>) {
     let saves = std::mem::take(&mut *daemon.queued_saves.lock().unwrap());
