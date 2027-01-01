@@ -83,6 +83,16 @@ jobs:
           Copy-Item core/cores/* "$dir/cores" -Recurse
           Compress-Archive -Path $dir -DestinationPath "$env:BUNDLE/bundle/nsis/TunRay_${version}_${{ matrix.arch }}-portable.zip"
 
+      - name: The programs inside are the pinned ones
+        shell: pwsh
+        run: |
+          $arch = @{ x64 = 'x86_64'; x86 = 'x86'; arm64 = 'aarch64' }['${{ matrix.arch }}']
+          7z x -y "-ocheck/setup" (Get-Item "$env:BUNDLE/bundle/nsis/*-setup.exe").FullName | Out-Null
+          if ($LASTEXITCODE) { throw "The installer can't be unpacked" }
+          Expand-Archive (Get-Item "$env:BUNDLE/bundle/nsis/*-portable.zip").FullName check/portable
+          node scripts/check-programs.mjs windows $arch check/setup check/portable
+          if ($LASTEXITCODE) { exit 1 }
+
       # GitHub has no 32-bit Windows, and the 32-bit installer refuses a 64-bit one.
       - name: Install, check and uninstall
         if: matrix.arch != 'x86'
@@ -166,6 +176,14 @@ jobs:
           mkdir out
           cd ui/src-tauri/target/release/bundle
           cp deb/*.deb deb/*.deb.sig rpm/*.rpm rpm/*.rpm.sig appimage/*.AppImage appimage/*.AppImage.sig "$GITHUB_WORKSPACE/out/"
+      - name: The programs inside are the pinned ones
+        run: |
+          mkdir -p check/rpm check/appimage
+          dpkg-deb -x out/*.deb check/deb
+          rpm2cpio out/*.rpm | (cd check/rpm && cpio -idm --quiet)
+          image=$(realpath out/*.AppImage)
+          (cd check/appimage && "$image" --appimage-extract > /dev/null)
+          node scripts/check-programs.mjs linux "$(uname -m)" check/deb check/rpm check/appimage
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}
@@ -227,6 +245,13 @@ jobs:
           cp "$bundle"/macos/TunRay.app.tar.gz "out/TunRay_${version}_universal.app.tar.gz"
           cp "$bundle"/macos/TunRay.app.tar.gz.sig "out/TunRay_${version}_universal.app.tar.gz.sig"
           (cd core/target/openvpn-macos/src && tar czf "$GITHUB_WORKSPACE/out/openvpn-macos-sources.tar.gz" ./*.tar.gz)
+      - name: The programs inside are the pinned ones
+        run: |
+          mkdir -p check/app check/dmg
+          tar xzf out/*.app.tar.gz -C check/app
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint check/dmg out/*.dmg
+          node scripts/check-programs.mjs macos all check/app check/dmg
+          hdiutil detach -quiet check/dmg
       - uses: actions/upload-artifact@v4
         with:
           name: mac
