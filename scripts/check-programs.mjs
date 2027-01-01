@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Shield-1.0.0
 // Copyright 2026 Mahan Imanian. See LICENSE.
 // Compares the programs inside finished packages with the hashes the engine pins. The engine starts no others, and
-// packaging tools may strip or sign what they pack. Each folder holds one unpacked package:
-// node scripts/check-programs.mjs <windows|linux|macos|android> <x86_64|x86|aarch64|all> <folder>...
+// packaging tools may strip or sign what they pack. Each folder holds one unpacked package. check-android-xray.mjs reads
+// the APKs: node scripts/check-programs.mjs <windows|linux|macos> <x86_64|x86|aarch64|all> <folder>...
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 
-const ABI = { aarch64: 'arm64-v8a', arm: 'armeabi-v7a', x86_64: 'x86_64', x86: 'x86' }
 const core = join(import.meta.dirname, '../core/crates/vpn-core/src')
 const xraySource = readFileSync(join(core, 'xray/core.rs'), 'utf8')
 const openvpnSource = readFileSync(join(core, 'openvpn.rs'), 'utf8')
@@ -41,18 +40,12 @@ function pins(system, arch) {
 
 const [system, arch, ...folders] = process.argv.slice(2)
 if (!folders.length) throw new Error('Name a system, a processor and at least one folder')
+const wanted = pins(system, arch)
 let wrong = 0
 for (const folder of folders) {
   const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name))
-  let checks
-  if (system === 'android') {
-    const wanted = arch === 'all' ? Object.keys(ABI) : [arch]
-    checks = wanted.map((a) => [`${ABI[a]}/libxray.so`, xray(system, a), files.filter((f) => basename(f) === 'libxray.so' && basename(dirname(f)) === ABI[a])])
-  } else {
-    checks = Object.entries(pins(system, arch)).map(([name, hash]) => [name, hash, files.filter((f) => basename(f) === name)])
-  }
-  for (const [name, hash, found] of checks) {
-    const got = found.map((f) => createHash('sha256').update(readFileSync(f)).digest('hex'))
+  for (const [name, hash] of Object.entries(wanted)) {
+    const got = files.filter((f) => basename(f) === name).map((f) => createHash('sha256').update(readFileSync(f)).digest('hex'))
     if (got.length && got.every((h) => h === hash)) {
       console.log(`ok     ${folder}: ${name}`)
       continue
