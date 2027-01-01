@@ -15,7 +15,6 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.PendingIntentCompat
 import app.tunray.android.BuildConfig
 import app.tunray.android.I18n
 import app.tunray.android.R
@@ -76,10 +75,15 @@ object Notify {
             .setStyle(NotificationCompat.BigTextStyle().bigText(why))
             .setContentIntent(open)
             .setAutoCancel(true)
-            .apply { if (again) addAction(R.drawable.ic_power_mini, t("Connect"), PendingIntentCompat.getForegroundService(context, 5, Intent(context, TunRayVpnService::class.java).setAction(TunRayVpnService.CONNECT), 0, false)) }
+            .apply { if (again) addAction(R.drawable.ic_power_mini, t("Connect"), connect(context)) }
             .build()
         // Without the permission Android drops it.
         runCatching { NotificationManagerCompat.from(context).notify(FAILED, notification) }
+    }
+
+    private fun connect(context: Context): PendingIntent {
+        val intent = Intent(context, TunRayVpnService::class.java).setAction(TunRayVpnService.CONNECT)
+        return if (Build.VERSION.SDK_INT >= 26) PendingIntent.getForegroundService(context, 5, intent, PendingIntent.FLAG_IMMUTABLE) else PendingIntent.getService(context, 5, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
     fun clearFailed(context: Context) = NotificationManagerCompat.from(context).cancel(FAILED)
