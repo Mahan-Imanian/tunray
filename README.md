@@ -11,7 +11,6 @@
 
 <p>Popular clients like v2rayN take over a second to test your servers and cut your connection when you switch. TunRay is written in Rust and runs on Windows, Linux, macOS and Android. It tests 20 servers in about a tenth of a second, switches in around 15&nbsp;ms, even mid-test, and works with VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard and OpenVPN.</p>
 
-[![CI](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahan-Imanian/tunray/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Mahan-Imanian/tunray?label=release&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahan-Imanian/tunray/total?label=downloads&color=0a7b77)](https://github.com/Mahan-Imanian/tunray/releases)
 [![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-3ec9be)](LICENSE)
@@ -29,8 +28,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/servers-dark.png">
-    <img src="docs/assets/servers-light.png" alt="The Servers page in TunRay. Twelve servers with their delays from 47 to 241 ms, connected to Frankfurt 1 in VPN mode." width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.webp">
+    <img src="docs/assets/hero-light.webp" alt="TunRay on a PC and on an Android phone. The PC shows twelve servers with their delays, connected to Frankfurt 1 in VPN mode. The phone shows the same kind of list on a map." width="900">
   </picture>
 </p>
 
@@ -38,23 +37,6 @@
 
 > [!NOTE]
 > You can use TunRay, read the code and change it. You can't use its code to build or improve a competing app. See the [licence](LICENSE) and the [code use policy](AI_USAGE_POLICY.md).
-
-## Table of Contents
-
-- [Why TunRay?](#why-tunray)
-- [Benchmarks](#benchmarks)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
-- [Features](#features)
-- [Supported Protocols](#supported-protocols)
-- [How TunRay Works](#how-tunray-works)
-- [Privacy](#privacy)
-- [FAQ](#faq)
-- [Known Limitations](#known-limitations)
-- [Building from Source](#building-from-source)
-- [Contributing](#contributing)
-- [Support TunRay](#support-tunray)
-- [License](#license)
 
 ## Why TunRay?
 
@@ -155,18 +137,6 @@ It's a beta. Android asks you to allow installs from the app you open the APK
 with. Home shows the countries of your servers on a map, with the delay of the
 fastest one in each. [TunRay for Android](docs/android.md) has the details.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-home-dark.png">
-    <img src="docs/assets/android-home-light.png" alt="Home in TunRay for Android with sample data: a map with Germany in colour, connected to Frankfurt with 48 ms." width="300">
-  </picture>
-  &nbsp;&nbsp;
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-servers-dark.png">
-    <img src="docs/assets/android-servers-light.png" alt="The Servers page in TunRay for Android with sample data: seven servers sorted by delay, from 48 ms up." width="300">
-  </picture>
-</p>
-
 </details>
 
 <details>
@@ -212,17 +182,18 @@ The [user guide](docs/user-guide.md) covers every setting.
 
 ## Features
 
-### Know which servers really work
-
-Every server is tested with a real request and a little data each way, so one
-that answers and then stalls is marked failed. The list sorts itself fastest
-first while the test runs.
-
 ### See where your traffic goes
 
-The overview shows the route from your PC through the server, the sites your
-apps reached and the local ports. When a connection fails, TunRay says whether
-your internet, your network or the server is the problem.
+The overview shows the route from your PC through the server, how healthy the
+connection is and the sites your apps reached. When something fails, TunRay says
+whether your internet, your network or the server is the problem.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.webp">
+    <img src="docs/assets/overview-light.webp" alt="The Overview page: connected from this PC through Frankfurt 1 to the internet, with the mode, the rules in use, the last health checks and twelve working servers." width="820">
+  </picture>
+</p>
 
 ### Choose what goes through the server
 
@@ -230,26 +201,63 @@ Send a site or a whole app direct, through the server, or block it. The change
 applies while you're connected. Ready-made presets cover Iranian, Chinese and
 Russian sites.
 
-### Get through on filtered networks
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rules-dark.webp">
+    <img src="docs/assets/rules-light.webp" alt="The Rules page with four rules: a bank goes direct, Telegram goes through the proxy, an ad site is blocked and a local address range goes direct." width="820">
+  </picture>
+</p>
 
-TunRay can set up free Cloudflare WARP with one button, so you can start without
-a server of your own, as long as your network lets it get keys from Cloudflare.
-WARP changes your IP address but not the country sites
-see. When a server fails a test, TunRay tries splitting the first message or
-showing the network a site it allows, and keeps what works.
+### Take it with you on Android
 
-### Stay connected
+The Android app runs the same engine and the same Xray. Home puts your servers
+on a map, with the delay of the fastest one in each country.
 
-When your server stops answering, TunRay moves to another one without closing
-the local ports or VPN adapter your apps use. You choose which countries and
-groups it may use, and it goes back to your group once that answers again. An
-optional kill switch keeps apps offline while VPN mode reconnects.
+<div align="center">
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-home-dark.png">
+        <img src="docs/assets/android-home-light.png" alt="Home in TunRay for Android: a map with Germany in colour, connected to Frankfurt with 48 ms." width="270">
+      </picture>
+    </td>
+    <td align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/android-servers-dark.png">
+        <img src="docs/assets/android-servers-light.png" alt="The Servers page in TunRay for Android: servers sorted by delay, from 48 ms up." width="270">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Your servers on a map</sub></td>
+    <td align="center"><sub>Fastest first, one tap to connect</sub></td>
+  </tr>
+</table>
+</div>
 
-### Bring everything with you
+<p align="center"><sub>All pictures show sample data.</sub></p>
 
-Paste links, a subscription, a QR code, an OpenVPN file or a whole Clash,
-sing-box or Xray config. TunRay also imports from v2rayN, NekoRay and Throne on
-the same PC and leaves those apps as they were.
+### And the rest
+
+- **Know which servers really work.** Every test is a real request with a little
+  data each way, so a server that answers and then stalls is marked failed.
+- **Get through on filtered networks.** When a server fails a test, TunRay tries
+  splitting the first message or showing the network a site it allows, and keeps
+  what works.
+- **Start without a server.** One button sets up free Cloudflare WARP, as long as
+  your network lets TunRay get keys from Cloudflare. WARP changes your IP address
+  but not the country sites see.
+- **Stay connected.** When your server stops answering, TunRay moves to another
+  one and keeps the local ports and VPN adapter your apps use. You choose which
+  countries and groups it may use.
+- **Stay covered.** An optional kill switch keeps apps offline while VPN mode
+  reconnects.
+- **Bring everything with you.** Paste links, a subscription, a QR code, an
+  OpenVPN file or a whole Clash, sing-box or Xray config, or import from v2rayN,
+  NekoRay and Throne on the same PC.
+
+[Everything TunRay does](docs/features.md) has the full list.
 
 ### What works on each system
 
@@ -267,8 +275,6 @@ the same PC and leaves those apps as they were.
 
 <sub>¹ With the deb or rpm. The AppImage has no VPN mode.<br>² Needs the service that VPN mode sets up.</sub>
 
-[Everything TunRay does](docs/features.md) has the full list.
-
 ## Supported Protocols
 
 | Protocol | Transports | Security |
@@ -285,6 +291,9 @@ the same PC and leaves those apps as they were.
 | Cloudflare WARP over MASQUE | HTTP/2 over TCP, HTTP/3 over QUIC | TLS, any SNI |
 | Cloudflare WARP over WireGuard | UDP | built in |
 
+<details>
+<summary><b>Links, subscriptions and OpenVPN files it reads</b></summary>
+
 Links: `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` (and
 `hy2://`), `wireguard://`, `socks://` (and `socks5://`). HTTP proxies come
 from Clash, sing-box and Xray configs only, since an `http://` address is a
@@ -293,6 +302,8 @@ providers and panels such as 3x-ui and Marzban, and Xray JSON lists. Links that 
 the server certificate (`pcs`, `vcn`) or use Encrypted Client Hello (`ech`)
 pass those settings to Xray. OpenVPN: client `.ovpn` configs with `dev tun`,
 with their certificates and keys inline or picked together with the file.
+
+</details>
 
 ## How TunRay Works
 
