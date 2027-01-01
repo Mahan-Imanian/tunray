@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -558,10 +559,20 @@ private fun Flow(label: String, icon: Int, now: Long, total: Long?, trail: List<
     }
 }
 
+/** Whether another app's VPN is on, asked while TunRay is off. Its own takes a moment to go. */
+@Composable
+private fun otherVpn(): Boolean {
+    val up by NetworkWatch.vpns.collectAsState()
+    return produceState(false, up.isNotEmpty()) {
+        if (up.isNotEmpty()) delay(700)
+        value = up.isNotEmpty()
+    }.value
+}
+
 /** Not connected: where the apps' traffic goes now, and the server that answers fastest. */
 @Composable
 private fun Idle(model: AppModel, focus: Focus) = Pair(
-    { m, s -> Fact(t("Your internet"), null, t("Direct (no VPN)"), m, s) },
+    { m, s -> Fact(t("Your internet"), null, if (otherVpn()) t("Another VPN") else t("Direct (no VPN)"), m, s) },
     { m, s ->
         val best = focus.best
         val bars = @Composable { Bars(best?.real.answered, Modifier.padding(end = 2.dp), width = 16.dp) }

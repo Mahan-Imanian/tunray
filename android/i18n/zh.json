@@ -190,6 +190,7 @@
   "Search again": "重新搜索",
   "Android didn't let TunRay start the VPN. Open TunRay and connect there.": "Android 未允许 TunRay 启动 VPN。请打开 TunRay 并在应用内连接。",
   "The VPN was turned off in Android, so TunRay disconnected": "VPN 已在 Android 中关闭，因此 TunRay 已断开",
+  "Another VPN": "另一个 VPN",
   "Another VPN app took over, so TunRay disconnected": "另一个 VPN 应用接管了连接，因此 TunRay 已断开",
   "Edit link": "编辑链接",
   "Change the address, port or password": "更改地址、端口或密码",

@@ -17,6 +17,7 @@ import app.tunray.android.engine.Engine
 import java.net.Inet4Address
 import java.net.Inet6Address
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -29,6 +30,9 @@ enum class Link { None, Wifi, Cellular, Ethernet, Other }
 object NetworkWatch {
     val link = MutableStateFlow(Link.None)
     val changes = MutableStateFlow(0)
+
+    /** The VPNs that are up, TunRay's own included. */
+    val vpns = MutableStateFlow(emptySet<Network>())
 
     /** When the phone moved to the network it's on, or 0 if it hasn't moved since TunRay started. */
     @Volatile var since = 0L
@@ -105,6 +109,13 @@ object NetworkWatch {
         manager = context.getSystemService(ConnectivityManager::class.java)
         phone = context.getSystemService(TelephonyManager::class.java)
         main.post { listen() }
+        manager.registerNetworkCallback(
+            NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_VPN).removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = vpns.update { it + network }
+                override fun onLost(network: Network) = vpns.update { it - network }
+            },
+        )
     }
 
     private fun listen(): Unit {

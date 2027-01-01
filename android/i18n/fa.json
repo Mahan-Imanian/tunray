@@ -190,6 +190,7 @@
   "Search again": "جستجوی دوباره",
   "Android didn't let TunRay start the VPN. Open TunRay and connect there.": "اندروید اجازه نداد TunRay، VPN را راه بیندازد. TunRay را باز کنید و از همان جا وصل شوید.",
   "The VPN was turned off in Android, so TunRay disconnected": "VPN در اندروید خاموش شد، برای همین اتصال TunRay قطع شد",
+  "Another VPN": "یک VPN دیگر",
   "Another VPN app took over, so TunRay disconnected": "برنامهٔ VPN دیگری کنترل را گرفت، برای همین اتصال TunRay قطع شد",
   "Edit link": "ویرایش لینک",
   "Change the address, port or password": "تغییر آدرس، پورت یا رمز",
