@@ -3,7 +3,7 @@
 //! Networks where all UDP disappears for a while, with TCP still working. That says nothing about the servers that need
 //! UDP, so what was learned about them stays, and servers over TCP go first until UDP is back.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use vpn_core::model::{Profile, Protocol};
@@ -19,8 +19,10 @@ const SOLID: f32 = 0.5;
 
 #[derive(Default)]
 pub(super) struct Udp {
-    /// Servers that worked here and failed just now, with what was known about them before.
-    lost: HashMap<String, (Instant, Option<f32>)>,
+    /// Servers that worked here and failed just now, with their address and what was known about them before.
+    lost: HashMap<String, (Instant, String, Option<f32>)>,
+    /// When a server over TCP last worked. Without one, the whole internet may be down.
+    tcp: Option<Instant>,
     gone: Option<Instant>,
 }
 
@@ -43,9 +45,24 @@ impl Inner {
         self.udp.gone.is_some_and(|t| t.elapsed() < HOLD)
     }
 
+    /// Decides whether the network drops UDP: servers at two addresses failed, and TCP has worked since.
+    fn find_udp_gone(&mut self) {
+        self.udp.lost.retain(|_, (at, ..)| at.elapsed() < TOGETHER);
+        let places: HashSet<&String> = self.udp.lost.values().map(|(_, place, _)| place).collect();
+        let since = self.udp.lost.values().map(|(at, ..)| *at).min();
+        if places.len() < 2 || self.udp.tcp < since {
+            return;
+        }
+        for (id, (.., was)) in std::mem::take(&mut self.udp.lost) {
+            self.results.entry(id).or_default().steady = was;
+        }
+        self.udp.gone = Some(Instant::now());
+    }
+
     /// Keeps what a test or a connection showed about a server, unless the network is to blame.
     pub(super) fn learned(&mut self, id: &str, seen: Seen) {
-        let udp = self.profiles.iter().any(|p| p.id == id && needs_udp(&self.ready(p)));
+        let p = self.profiles.iter().find(|p| p.id == id).map(|p| self.ready(p));
+        let udp = p.as_ref().is_some_and(needs_udp);
         if udp && seen == Seen::Worked {
             self.udp = Udp::default();
         } else if udp {
@@ -53,17 +70,17 @@ impl Inner {
                 return;
             }
             let steady = self.results.get(id).and_then(|r| r.steady);
-            self.udp.lost.retain(|_, (at, _)| at.elapsed() < TOGETHER);
-            if steady.is_some_and(|s| s >= SOLID) {
-                self.udp.lost.entry(id.to_string()).or_insert((Instant::now(), steady));
+            if let Some(p) = p.filter(|_| steady.is_some_and(|s| s >= SOLID)) {
+                let place = vpn_core::chain::dialled(&p).address;
+                self.udp.lost.entry(id.to_string()).or_insert((Instant::now(), place, steady));
             }
-            if self.udp.lost.len() > 1 {
-                for (id, (_, was)) in std::mem::take(&mut self.udp.lost) {
-                    self.results.entry(id).or_default().steady = was;
-                }
-                self.udp.gone = Some(Instant::now());
+            self.find_udp_gone();
+            if self.udp_gone() {
                 return;
             }
+        } else if seen == Seen::Worked && p.is_some_and(|p| vpn_core::tester::dials_tcp(&p)) {
+            self.udp.tcp = Some(Instant::now());
+            self.find_udp_gone();
         }
         let r = self.results.entry(id.to_string()).or_default();
         match seen {
@@ -90,8 +107,9 @@ mod tests {
         let (a, b, c, tcp) = (hy(1), hy(2), hy(3), link("trojan://pw@203.0.113.9:443?security=tls&sni=a.example#tcp".into()));
         assert!(needs_udp(&a) && !needs_udp(&tcp));
         let mut inner = daemon.inner.lock().await;
-        inner.profiles = vec![a.clone(), b.clone(), c.clone(), tcp.clone()];
-        for p in [&a, &b, &c, &tcp] {
+        let a2 = link("hysteria2://pw@203.0.113.1:8443?sni=a.example#hy1b".into());
+        inner.profiles = vec![a.clone(), b.clone(), c.clone(), tcp.clone(), a2.clone()];
+        for p in [&a, &b, &c, &tcp, &a2] {
             inner.learned(&p.id, Seen::Worked);
         }
         let steady = |i: &Inner, p: &Profile| i.results[&p.id].steady.unwrap();
@@ -99,14 +117,25 @@ mod tests {
 
         inner.learned(&a.id, Seen::Failed);
         assert!(!inner.udp_gone() && steady(&inner, &a) < before, "one failure is that server's");
+        inner.learned(&a2.id, Seen::Failed);
+        inner.learned(&tcp.id, Seen::Worked);
+        assert!(!inner.udp_gone(), "two servers at one address are one machine");
+        inner.learned(&a.id, Seen::Worked);
+
+        // Without TCP it may be the whole internet.
+        inner.results.get_mut(&a.id).unwrap().steady = Some(before);
+        inner.learned(&a.id, Seen::Failed);
         inner.learned(&b.id, Seen::Dropped);
         inner.learned(&c.id, Seen::Failed);
+        assert!(!inner.udp_gone());
+        inner.learned(&tcp.id, Seen::Worked);
         assert!(inner.udp_gone());
         for p in [&a, &b, &c] {
             assert_eq!(steady(&inner, p), before);
         }
+        let was = steady(&inner, &tcp);
         inner.learned(&tcp.id, Seen::Failed);
-        assert!(steady(&inner, &tcp) < before, "TCP failures still count");
+        assert!(steady(&inner, &tcp) < was, "TCP failures still count");
         let mut list = vec![a.clone(), tcp.clone(), b.clone()];
         inner.by_way(&mut list);
         assert_eq!(list[0].id, tcp.id);
