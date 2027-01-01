@@ -87,7 +87,7 @@
 <ul>
   <li><strong>v2rayN</strong> is the most widely used of the three, runs on Windows, Linux and macOS, and lets you choose between several cores, including Xray and sing-box.</li>
   <li><strong>Throne</strong>, the continuation of NekoRay, runs on Windows, Linux and macOS on the sing-box core and supports the longest list of protocols. It can also run headless as a service.</li>
-  <li><strong>TunRay</strong> runs on Windows 10 and 11, with beta apps for Linux, macOS and Android, on Xray-core and OpenVPN. It puts its effort into fast real-request tests, switching servers without dropping the connection, and recovering on its own.</li>
+  <li><strong>TunRay</strong> runs on Windows 10 and 11, Linux, macOS and Android, on Xray-core and OpenVPN. It puts its effort into fast real-request tests, switching servers without dropping the connection, and recovering on its own.</li>
 </ul>
 <p>If you need ARM64 Windows, TUIC, AnyTLS, NaïveProxy or a sing-box core, TunRay is not the right client today.</p>
 
@@ -97,7 +97,7 @@
 <table>
   <thead><tr><th scope="col">What</th><th scope="col">TunRay 0.2.6</th><th scope="col">v2rayN 7.25.6 / 8.0.2</th><th scope="col">Throne 1.4.6</th></tr></thead>
   <tbody>
-    <tr><th scope="row">Operating systems</th><td>Windows 10 and 11 (x64). From 0.3.1, also Windows on ARM64 and 32-bit Windows 10, Linux (x86_64, arm64), macOS 13.3 or later and Android 7.0 or later, all beta</td><td>Windows (x64, x86, arm64), Linux, macOS</td><td>Windows (x64, arm64, 32-bit), Linux, macOS</td></tr>
+    <tr><th scope="row">Operating systems</th><td>Windows 10 and 11 (x64). From 0.3.1, also Windows on ARM64 and 32-bit Windows 10, Linux (x86_64, arm64), macOS 13.3 or later and Android 7.0 or later</td><td>Windows (x64, x86, arm64), Linux, macOS</td><td>Windows (x64, arm64, 32-bit), Linux, macOS</td></tr>
     <tr><th scope="row">Core</th><td>Xray-core (26.11.9 in 0.2.6), plus OpenVPN</td><td>Xray, sing-box and other cores, chosen per profile</td><td>sing-box; Xray VLESS XHTTP and custom Xray configs also supported</td></tr>
     <tr><th scope="row">App written in</th><td>Rust engine, Tauri 2 and React window</td><td>C# (.NET)</td><td>Qt</td></tr>
     <tr><th scope="row">Protocols</th><td>VLESS (Vision, REALITY, XHTTP), VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, OpenVPN</td><td>Depends on the core; see its <a href="https://github.com/2dust/v2rayN/wiki/List-of-supported-cores">list of supported cores</a></td><td>SOCKS, HTTP, Shadowsocks, Trojan, VMess, VLESS, TUIC, Hysteria, Hysteria2, AnyTLS, WireGuard, SSH, OpenVPN, OpenConnect and more</td></tr>

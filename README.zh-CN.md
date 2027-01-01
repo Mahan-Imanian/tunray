@@ -69,12 +69,12 @@
 |---|---|
 | [`TunRay_0.3.1_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | **安装程序。** 大多数人选这个就行，它会一并安装 VPN 模式需要的服务。 |
 | [`TunRay_0.3.1_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip) | 便携版，免安装。「应用」和「整台电脑」模式可以用，VPN 模式和 OpenVPN 需要安装版。 |
-| [`arm64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-setup.exe), [`x86-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-setup.exe) | **ARM64 版 Windows** 和 **32 位 Windows 10**（测试版）。便携版：[ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-portable.zip)、[32 位](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-portable.zip)。 |
-| [`TunRay_0.3.1_amd64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb), [`TunRay-0.3.1-1.x86_64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | **Linux（测试版）**，适用于 Intel 和 AMD 处理器。arm64 请选 [`_arm64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) 或 [`.aarch64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm)。 |
+| [`arm64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-setup.exe), [`x86-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-setup.exe) | **ARM64 版 Windows** 和 **32 位 Windows 10**。便携版：[ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-portable.zip)、[32 位](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-portable.zip)。 |
+| [`TunRay_0.3.1_amd64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb), [`TunRay-0.3.1-1.x86_64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) | **Linux**，适用于 Intel 和 AMD 处理器。arm64 请选 [`_arm64.deb`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb) 或 [`.aarch64.rpm`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm)。 |
 | [`TunRay_0.3.1_amd64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) | Linux 免安装版。VPN 模式和 OpenVPN 需要 deb 或 rpm。arm64 请选 [`_aarch64.AppImage`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage)。 |
-| [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | **macOS（测试版）**，同时支持 Apple 芯片和 Intel。 |
-| [`TunRay_0.3.1_android-universal.apk`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | **Android（测试版）**，一个文件适用于所有手机和平板。不支持 OpenVPN 服务器。 |
-| [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86.apk) | **Android（测试版）**，按处理器类型分开的较小文件。不确定选哪个，就用 universal。 |
+| [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | **macOS**，同时支持 Apple 芯片和 Intel。 |
+| [`TunRay_0.3.1_android-universal.apk`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk) | **Android**，一个文件适用于所有手机和平板。不支持 OpenVPN 服务器。 |
+| [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86.apk) | **Android**，按处理器类型分开的较小文件。不确定选哪个，就用 universal。 |
 | [`SHA256SUMS.txt`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/SHA256SUMS.txt) | 所有文件的校验值，用来核对下载是否完整。 |
 
 也可以用 winget 安装，装的是同一个安装程序：
@@ -87,11 +87,11 @@ Windows 系统要求：Windows 10 或 11。
 
 > 安装程序暂时还没有代码签名，Windows 可能会提示「Windows protected your PC」。点 **More info**，再点 **Run anyway** 即可。请只从本仓库的 [Releases](https://github.com/Mahan-Imanian/tunray/releases) 页面下载 TunRay。
 
-Android 应用使用同一个引擎，需要 Android 7.0 或更高版本。目前是测试版。安装时，Android 会请你允许打开 APK 的那个应用安装软件。[详情（英文）](docs/android.md)
+Android 应用使用同一个引擎，需要 Android 7.0 或更高版本。安装时，Android 会请你允许打开 APK 的那个应用安装软件。[详情（英文）](docs/android.md)
 
-Linux 应用同样有三种模式、断网保护（kill switch）和 OpenVPN 支持。目前是测试版，需要 systemd 和 glibc 2.35 或更高版本，也就是 Ubuntu 22.04 或更新的系统。[详情（英文）](docs/linux.md)
+Linux 应用同样有三种模式、断网保护（kill switch）和 OpenVPN 支持。需要 systemd 和 glibc 2.35 或更高版本，也就是 Ubuntu 22.04 或更新的系统。[详情（英文）](docs/linux.md)
 
-macOS 应用需要 macOS 13.3 或更高版本。目前是测试版，只在 GitHub 的测试用 Mac 上运行过。它没有 Apple 签名，第一次打开会被 macOS 拦下：请到 **System Settings › Privacy & Security** 点 **Open Anyway**。[详情（英文）](docs/macos.md)
+macOS 应用需要 macOS 13.3 或更高版本。目前只在 GitHub 的测试用 Mac 上运行过。它没有 Apple 签名，第一次打开会被 macOS 拦下：请到 **System Settings › Privacy & Security** 点 **Open Anyway**。[详情（英文）](docs/macos.md)
 
 ## 快速上手
 

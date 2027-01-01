@@ -76,12 +76,12 @@ to run it on your own PC.
 |---|---|---|
 | **Windows 10 or 11**, 64-bit | [`TunRay_0.3.1_x64-setup.exe`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-setup.exe) | **The installer.** Most people want this one. Installs for all users, asks for administrator rights once, and sets up the small service VPN mode needs. |
 | **Windows**, without installing | [`TunRay_0.3.1_x64-portable.zip`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x64-portable.zip) | Runs from any folder without installing. App ports and Whole PC work, but VPN mode and OpenVPN need the installer. |
-| **Windows on ARM** (beta) | [Installer](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-setup.exe) · [portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-portable.zip) | For PCs with an ARM64 processor, such as Snapdragon. |
-| **Windows 10, 32-bit** (beta) | [Installer](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-setup.exe) · [portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-portable.zip) | Only for 32-bit Windows. On 64-bit Windows, use the x64 installer. |
-| **Linux** (beta) | deb: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb)<br>rpm: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) | The deb is for Debian and Ubuntu, the rpm for Fedora and openSUSE. |
-| **Linux**, without installing (beta) | AppImage: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) | App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. |
-| **macOS 13.3 or later** (beta) | [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | One app for Apple silicon and Intel. |
-| **Android 7.0 or later** (beta) | [`TunRay_0.3.1_android-universal.apk`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk)<br>Smaller: [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86.apk) | The universal file works on every phone and tablet. The smaller ones each fit one processor type, and update to the universal file. No OpenVPN servers. |
+| **Windows on ARM** | [Installer](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-setup.exe) · [portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64-portable.zip) | For PCs with an ARM64 processor, such as Snapdragon. |
+| **Windows 10, 32-bit** | [Installer](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-setup.exe) · [portable zip](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_x86-portable.zip) | Only for 32-bit Windows. On 64-bit Windows, use the x64 installer. |
+| **Linux** | deb: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.deb) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_arm64.deb)<br>rpm: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.x86_64.rpm) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay-0.3.1-1.aarch64.rpm) | The deb is for Debian and Ubuntu, the rpm for Fedora and openSUSE. |
+| **Linux**, without installing | AppImage: [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_amd64.AppImage) · [arm64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_aarch64.AppImage) | App ports and Whole PC work, but VPN mode and OpenVPN need the deb or rpm. |
+| **macOS 13.3 or later** | [`TunRay_0.3.1_universal.dmg`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_universal.dmg) | One app for Apple silicon and Intel. |
+| **Android 7.0 or later** | [`TunRay_0.3.1_android-universal.apk`](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-universal.apk)<br>Smaller: [ARM64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-arm64.apk) · [ARMv7](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-armv7.apk) · [x86_64](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86_64.apk) · [x86](https://github.com/Mahan-Imanian/tunray/releases/download/v0.3.1/TunRay_0.3.1_android-x86.apk) | The universal file works on every phone and tablet. The smaller ones each fit one processor type, and update to the universal file. No OpenVPN servers. |
 
 On Windows you can also use winget, which downloads the same installer:
 
@@ -101,7 +101,7 @@ winget install MahanImanian.TunRay
 
 **Requirements on Windows:** Windows 10 or 11 and Microsoft Edge WebView2. The
 x64 files are for Intel and AMD PCs with 64-bit Windows. ARM64 and 32-bit
-Windows 10 have their own files, both in beta.
+Windows 10 have their own files.
 Keep the folder the installer suggests (Program Files): VPN mode only runs from there.
 Windows 11 includes WebView2; on Windows 10 the installer adds it if it's
 missing. Every change to the x64 version is built and tested on Windows Server 2022 and 2025,
@@ -113,7 +113,7 @@ which share their core with Windows 10 21H2 and Windows 11 24H2.
 <summary><b>Linux: requirements</b></summary>
 
 The Linux app has the same three modes, kill switch and OpenVPN support as the
-Windows one. It's a beta. It needs systemd, WebKitGTK 4.1 and glibc 2.35 or
+Windows one. It needs systemd, WebKitGTK 4.1 and glibc 2.35 or
 later, so Ubuntu 22.04 is the oldest Ubuntu that works.
 [TunRay for Linux](docs/linux.md) has the details.
 
@@ -123,7 +123,7 @@ later, so Ubuntu 22.04 is the oldest Ubuntu that works.
 <summary><b>macOS: opening it the first time</b></summary>
 
 There is one app for Apple silicon and Intel, for macOS 13.3 or
-later. It's a beta. It isn't signed with an Apple Developer ID, so macOS stops it
+later. It isn't signed with an Apple Developer ID, so macOS stops it
 the first time: open **System Settings › Privacy & Security** and choose **Open
 Anyway**. [TunRay for macOS](docs/macos.md) has the details.
 
@@ -133,7 +133,7 @@ Anyway**. [TunRay for macOS](docs/macos.md) has the details.
 <summary><b>Android</b></summary>
 
 The Android app runs the same engine and the same Xray, on Android 7.0 or later.
-It's a beta. Android asks you to allow installs from the app you open the APK
+Android asks you to allow installs from the app you open the APK
 with. Home shows the countries of your servers on a map, with the delay of the
 fastest one in each. [TunRay for Android](docs/android.md) has the details.
 
@@ -261,7 +261,7 @@ on a map, with the delay of the fastest one in each country.
 
 ### What works on each system
 
-| | Windows | Linux (beta) | macOS (beta) | Android (beta) |
+| | Windows | Linux | macOS | Android |
 |---|:---:|:---:|:---:|:---:|
 | VPN for every app | ✓ | ✓ ¹ | ✓ | ✓ |
 | Whole PC, through the system proxy | ✓ | GNOME, KDE | ✓ | – |
@@ -388,8 +388,8 @@ More answers are in [Troubleshooting](docs/troubleshooting.md).
 - **Linux, macOS and Android are young.** The Linux and Android apps have been run
   in virtual machines, and the Mac app on GitHub's test machines. None has had
   long daily use yet.
-- **Windows on ARM and 32-bit Windows are in beta,** and nobody has used them day
-  to day yet.
+- **Windows on ARM and 32-bit Windows are new.** Nobody has used them day to day
+  yet.
 - **Filter workarounds are lightly tested.** Splits and decoys passed against test
   setups. They haven't been tried on a real filtered network yet.
 - **The kill switch has been run live on Windows only in a virtual machine.** It

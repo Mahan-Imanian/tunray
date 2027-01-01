@@ -2,7 +2,7 @@
 
 The Mac app is the same window, engine and pinned Xray version as TunRay for
 Windows, in one app for Apple silicon and Intel. It needs macOS 13.3 or
-later. It's a beta. Get the `.dmg` from
+later. Get the `.dmg` from
 [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest).
 
 > [!IMPORTANT]

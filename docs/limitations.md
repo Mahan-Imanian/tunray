@@ -6,7 +6,7 @@ What TunRay can't do yet, and what hasn't been tried outside a test setup.
   no full check on a real phone yet. It has no OpenVPN, and updating it from a real release is
   untested. See
   [TunRay for Android](android.md).
-- The ARM64 and 32-bit versions for Windows are in beta. Nobody has installed the
+- The ARM64 and 32-bit versions for Windows are new. Nobody has installed the
   ARM64 one over an x64 copy yet, or updated it through winget. OpenVPN on
   ARM64 is untested too.
   The 32-bit one has been run on Windows 10 22H2 in a virtual machine, with VPN

@@ -1,7 +1,7 @@
 # TunRay for Linux
 
 The Linux app is the same window, engine and pinned Xray build as TunRay for
-Windows. It's a beta. Get it from
+Windows. Get it from
 [Releases](https://github.com/Mahan-Imanian/tunray/releases/latest).
 
 It has been run on virtual machines with Ubuntu 22.04, Ubuntu 26.04 and Fedora 44
